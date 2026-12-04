@@ -145,15 +145,26 @@ export async function generateReceiptPdf(receipt, { returnDoc = false } = {}) {
   doc.setTextColor(15, 15, 15);
   doc.setFontSize(10);
   doc.text(String(receipt.customer_name || ''), margin, y);
-  doc.text(`${receipt.delivery_city}, ${receipt.delivery_state}`, margin + halfW + 8, y);
+  const destHeader = [receipt.delivery_neighbourhood, receipt.delivery_lga, receipt.delivery_city, receipt.delivery_state]
+    .filter(Boolean)
+    .join(', ');
+  const destLines = doc.splitTextToSize(destHeader, halfW);
+  doc.text(destLines, margin + halfW + 8, y);
 
-  y += 5;
+  y += Math.max(5, destLines.length * 4.5);
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(9);
   doc.setTextColor(65, 65, 65);
   doc.text(String(receipt.customer_email || ''), margin, y);
 
-  const addrLines = doc.splitTextToSize(String(receipt.delivery_address || ''), halfW);
+  const fullAddrStr = [
+    receipt.delivery_address,
+    receipt.nearest_bus_stop ? `Nearest Bus Stop: ${receipt.nearest_bus_stop}` : null,
+    receipt.delivery_country || null,
+  ]
+    .filter(Boolean)
+    .join(' · ');
+  const addrLines = doc.splitTextToSize(fullAddrStr, halfW);
   doc.text(addrLines, margin + halfW + 8, y);
 
   doc.text(String(receipt.customer_phone || ''), margin, y + 5);

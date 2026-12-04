@@ -1,6 +1,6 @@
 import { corsHeaders, jsonResponse } from '../_shared/cors.ts';
 import { getSupabaseAdmin } from '../_shared/supabaseAdmin.ts';
-import { calculateDeliveryFee, getOyoZone, NIGERIAN_STATES } from '../_shared/shipping.ts';
+import { FREE_SHIPPING_THRESHOLD } from '../_shared/shipping.ts';
 import {
   generatePaymentReference,
   generateReceiptToken,
@@ -41,30 +41,34 @@ Deno.serve(async (req) => {
       ? 'pickup'
       : 'delivery';
 
-    const state = fulfillmentMethod === 'pickup' ? 'Oyo' : String(delivery.state || '').trim();
-    const landmarkZone = String(delivery.landmarkZone || 'oyo-core').trim();
-    const city = fulfillmentMethod === 'pickup' ? 'Studio Pickup (Ibadan)' : String(delivery.city || '').trim();
-    const address = fulfillmentMethod === 'pickup'
-      ? 'MOTION Studio Pickup — Kuola, Ibadan, Oyo State'
-      : String(delivery.address || '').trim();
+    const country = String(delivery.country || 'Nigeria').trim();
+    const stateId = String(delivery.stateId || '').trim();
+    const cityId = String(delivery.cityId || '').trim();
+    const lgaId = String(delivery.lgaId || '').trim();
+    const neighbourhoodId = String(delivery.neighbourhoodId || '').trim();
+    const nearestBusStop = String(delivery.nearestBusStop || '').trim();
+    const addressInput = String(delivery.address || '').trim();
     const rawInstructions = String(delivery.instructions || '').trim();
-    const isOyo = state.toLowerCase() === 'oyo';
-    const oyoZone = fulfillmentMethod === 'delivery' && isOyo ? getOyoZone(landmarkZone) : null;
-    const instructions = fulfillmentMethod === 'pickup'
-      ? `[Studio Pickup]${rawInstructions ? ` ${rawInstructions}` : ''}`
-      : oyoZone
-        ? `[${oyoZone.shortLabel}]${rawInstructions ? ` ${rawInstructions}` : ''}`
-        : rawInstructions;
 
     if (fullName.length < 2) return jsonResponse({ error: 'Please enter your full name.' }, 400);
     if (!EMAIL_RE.test(email)) return jsonResponse({ error: 'Please enter a valid email address.' }, 400);
     if (phone.replace(/\D/g, '').length < 7) return jsonResponse({ error: 'Please enter a valid phone number.' }, 400);
+
     if (fulfillmentMethod === 'delivery') {
-      if (!state || !NIGERIAN_STATES.some((s) => s.toLowerCase() === state.toLowerCase())) {
-        return jsonResponse({ error: 'Please select a valid delivery state.' }, 400);
+      if (country.toLowerCase() !== 'nigeria') {
+        return jsonResponse({ error: 'Automated checkout currently supports Nigeria only.' }, 400);
       }
-      if (city.length < 2) return jsonResponse({ error: 'Please enter your delivery city.' }, 400);
-      if (address.length < 5) return jsonResponse({ error: 'Please enter your full delivery address.' }, 400);
+      if (!stateId || !cityId || !lgaId || !neighbourhoodId) {
+        return jsonResponse({
+          error: 'Please select your State, City, LGA, and covered Neighbourhood before checking out.',
+        }, 400);
+      }
+      if (nearestBusStop.length < 2) {
+        return jsonResponse({ error: 'Please enter your nearest bus stop or landmark.' }, 400);
+      }
+      if (addressInput.length < 5) {
+        return jsonResponse({ error: 'Please enter your full house delivery address.' }, 400);
+      }
     }
     if (items.length === 0) return jsonResponse({ error: 'Your shopping bag is empty.' }, 400);
 
@@ -75,6 +79,86 @@ Deno.serve(async (req) => {
     }
 
     const supabase = getSupabaseAdmin();
+
+    // Authoritative location & fee resolution from database
+    let deliveryCountry = 'Nigeria';
+    let deliveryState = 'Oyo';
+    let deliveryCity = 'Studio Pickup (Ibadan)';
+    let deliveryLga = 'Ido';
+    let deliveryNeighbourhood = 'Kuola';
+    let deliveryZoneName = 'Studio Pickup';
+    let resolvedAddress = 'MOTION Studio Pickup — Kuola, Ibadan, Oyo State';
+    let instructions = `[Studio Pickup]${rawInstructions ? ` ${rawInstructions}` : ''}`;
+    let resolvedStateId: string | null = null;
+    let resolvedCityId: string | null = null;
+    let resolvedLgaId: string | null = null;
+    let resolvedNeighbourhoodId: string | null = null;
+    let rawAreaFee = 0;
+
+    if (fulfillmentMethod === 'delivery') {
+      const [stateRes, cityRes, lgaRes, areaRes] = await Promise.all([
+        supabase.from('delivery_states').select('id, country, name, is_active').eq('id', stateId).maybeSingle(),
+        supabase.from('delivery_cities').select('id, state_id, name, is_active').eq('id', cityId).maybeSingle(),
+        supabase.from('delivery_lgas').select('id, state_id, name, is_active').eq('id', lgaId).maybeSingle(),
+        supabase
+          .from('delivery_neighbourhoods')
+          .select('id, state_id, city_id, lga_id, name, delivery_fee, is_active, zone:delivery_zones(id, name, delivery_fee, is_active)')
+          .eq('id', neighbourhoodId)
+          .maybeSingle(),
+      ]);
+
+      const stateRow = stateRes.data;
+      const cityRow = cityRes.data;
+      const lgaRow = lgaRes.data;
+      const areaRow = areaRes.data as {
+        id: string;
+        state_id: string;
+        city_id: string;
+        lga_id: string;
+        name: string;
+        delivery_fee: number | null;
+        is_active: boolean;
+        zone: { id: string; name: string; delivery_fee: number; is_active: boolean } | null;
+      } | null;
+
+      if (!stateRow || !cityRow || !lgaRow || !areaRow) {
+        return jsonResponse({ error: 'Selected delivery location could not be verified.' }, 400);
+      }
+      if (cityRow.state_id !== stateRow.id || lgaRow.state_id !== stateRow.id) {
+        return jsonResponse({ error: 'Selected City/LGA does not belong to the chosen State.' }, 400);
+      }
+      if (areaRow.state_id !== stateRow.id || areaRow.city_id !== cityRow.id || areaRow.lga_id !== lgaRow.id) {
+        return jsonResponse({ error: 'Selected neighbourhood does not belong to the chosen City and LGA.' }, 400);
+      }
+      if (!stateRow.is_active || !cityRow.is_active || !lgaRow.is_active || !areaRow.is_active) {
+        return jsonResponse({
+          error: `${areaRow.name} (${cityRow.name}, ${stateRow.name}) is currently outside our delivery coverage.`,
+        }, 400);
+      }
+      if (areaRow.zone && !areaRow.zone.is_active && areaRow.delivery_fee === null) {
+        return jsonResponse({
+          error: `${areaRow.name} belongs to an inactive delivery zone and is outside coverage.`,
+        }, 400);
+      }
+
+      rawAreaFee =
+        areaRow.delivery_fee !== null && areaRow.delivery_fee !== undefined
+          ? Number(areaRow.delivery_fee)
+          : Number(areaRow.zone?.delivery_fee || 0);
+
+      deliveryCountry = stateRow.country || 'Nigeria';
+      deliveryState = stateRow.name;
+      deliveryCity = cityRow.name;
+      deliveryLga = lgaRow.name;
+      deliveryNeighbourhood = areaRow.name;
+      deliveryZoneName = areaRow.zone?.name || `${cityRow.name} — ${areaRow.name}`;
+      resolvedAddress = addressInput;
+      instructions = rawInstructions;
+      resolvedStateId = stateRow.id;
+      resolvedCityId = cityRow.id;
+      resolvedLgaId = lgaRow.id;
+      resolvedNeighbourhoodId = areaRow.id;
+    }
     const productIds = [...new Set(items.map((i) => String(i.productId)))];
     const { data: dbProducts, error: prodErr } = await supabase
       .from('products')
@@ -153,7 +237,11 @@ Deno.serve(async (req) => {
     });
 
     // 3. Server-side delivery fee & optional discount calculation
-    const deliveryFee = calculateDeliveryFee(state, subtotal, landmarkZone, fulfillmentMethod);
+    const deliveryFee = fulfillmentMethod === 'pickup'
+      ? 0
+      : subtotal >= FREE_SHIPPING_THRESHOLD
+        ? 0
+        : Math.max(0, rawAreaFee);
     let discount = 0;
     let appliedDiscountCode: string | null = null;
 
@@ -193,7 +281,6 @@ Deno.serve(async (req) => {
     // 4. Create pending order + items
     const paymentReference = generatePaymentReference();
     const receiptToken = generateReceiptToken();
-    const canonicalState = NIGERIAN_STATES.find((s) => s.toLowerCase() === state.toLowerCase()) || state;
 
     const { data: order, error: orderErr } = await supabase
       .from('orders')
@@ -202,9 +289,18 @@ Deno.serve(async (req) => {
         customer_name: fullName,
         customer_email: email,
         customer_phone: phone,
-        delivery_address: address,
-        delivery_city: city,
-        delivery_state: canonicalState,
+        delivery_country: deliveryCountry,
+        delivery_address: resolvedAddress,
+        delivery_city: deliveryCity,
+        delivery_state: deliveryState,
+        delivery_lga: deliveryLga,
+        delivery_neighbourhood: deliveryNeighbourhood,
+        nearest_bus_stop: nearestBusStop,
+        delivery_zone_name: deliveryZoneName,
+        delivery_state_id: resolvedStateId,
+        delivery_city_id: resolvedCityId,
+        delivery_lga_id: resolvedLgaId,
+        delivery_neighbourhood_id: resolvedNeighbourhoodId,
         delivery_instructions: instructions,
         subtotal,
         delivery_fee: deliveryFee,

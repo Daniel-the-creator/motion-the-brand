@@ -6,10 +6,12 @@ import {
   AlertCircle,
   ArrowLeft,
   Check,
+  CheckCircle2,
   CreditCard,
   Loader2,
   Lock,
   MapPin,
+  MessageCircle,
   ShieldCheck,
   Tag,
   Truck,
@@ -21,12 +23,15 @@ import { useUI } from '../context/UIContext';
 import { formatPrice, getBookingState, resolveColorImage } from '../utils/format';
 import {
   FREE_SHIPPING_THRESHOLD,
-  NIGERIAN_STATES,
-  OYO_LANDMARK_ZONES,
   STUDIO_PICKUP,
-  calculateDeliveryFee,
-  getDeliveryEstimate,
 } from '../config/shipping';
+import {
+  fetchDeliveryStates,
+  fetchStateLocationHierarchy,
+  reportUnlistedNeighbourhood,
+  resolveLocationPricing,
+} from '../services/locations';
+import SearchableSelect from '../components/ui/SearchableSelect';
 import {
   initializeOrderPayment,
   saveRecentReceiptRef,
@@ -51,12 +56,125 @@ export default function Checkout() {
   });
   const [delivery, setDelivery] = useState({
     fulfillmentMethod: 'delivery',
-    state: 'Oyo',
-    landmarkZone: 'oyo-core',
-    city: '',
+    country: 'Nigeria',
+    stateId: '',
+    cityId: '',
+    lgaId: '',
+    neighbourhoodId: '',
+    isUnlistedNeighbourhood: false,
+    unlistedNeighbourhood: '',
+    nearestBusStop: '',
     address: '',
     instructions: '',
   });
+
+  // Dynamic hierarchical location state loaded from PostgreSQL
+  const [statesList, setStatesList] = useState([]);
+  const [statesLoading, setStatesLoading] = useState(true);
+  const [locationsError, setLocationsError] = useState('');
+  const [stateHierarchy, setStateHierarchy] = useState({
+    cities: [],
+    lgas: [],
+    cityLgas: [],
+    neighbourhoods: [],
+  });
+  const [hierarchyLoading, setHierarchyLoading] = useState(false);
+
+  // Unlisted neighbourhood reporting state
+  const [reportBusy, setReportBusy] = useState(false);
+  const [reportMessage, setReportMessage] = useState('');
+  const [reportError, setReportError] = useState('');
+
+  useEffect(() => {
+    let cancelled = false;
+    if (delivery.country !== 'Nigeria') {
+      setStatesList([]);
+      setStatesLoading(false);
+      return undefined;
+    }
+    setStatesLoading(true);
+    setLocationsError('');
+    fetchDeliveryStates('Nigeria')
+      .then((rows) => {
+        if (cancelled) return;
+        setStatesList(rows);
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        setLocationsError(err.message || 'Unable to load delivery states.');
+      })
+      .finally(() => {
+        if (!cancelled) setStatesLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [delivery.country]);
+
+  useEffect(() => {
+    let cancelled = false;
+    if (!delivery.stateId || delivery.country !== 'Nigeria') {
+      setStateHierarchy({ cities: [], lgas: [], cityLgas: [], neighbourhoods: [] });
+      setHierarchyLoading(false);
+      return undefined;
+    }
+    setHierarchyLoading(true);
+    setLocationsError('');
+    fetchStateLocationHierarchy(delivery.stateId)
+      .then((res) => {
+        if (cancelled) return;
+        setStateHierarchy(res);
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        setLocationsError(err.message || 'Unable to load state cities and LGAs.');
+      })
+      .finally(() => {
+        if (!cancelled) setHierarchyLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [delivery.stateId, delivery.country]);
+
+  const selectedState = useMemo(
+    () => statesList.find((s) => s.id === delivery.stateId) || null,
+    [statesList, delivery.stateId],
+  );
+  const selectedCity = useMemo(
+    () => stateHierarchy.cities.find((c) => c.id === delivery.cityId) || null,
+    [stateHierarchy.cities, delivery.cityId],
+  );
+
+  // Filter LGAs strictly linked to the selected City (fallback to state LGAs only if a newly added city has no links yet)
+  const filteredLgas = useMemo(() => {
+    if (!delivery.cityId) return [];
+    const linkedIds = new Set(
+      stateHierarchy.cityLgas
+        .filter((cl) => cl.city_id === delivery.cityId)
+        .map((cl) => cl.lga_id),
+    );
+    if (linkedIds.size === 0) return stateHierarchy.lgas;
+    return stateHierarchy.lgas.filter((l) => linkedIds.has(l.id));
+  }, [delivery.cityId, stateHierarchy.cityLgas, stateHierarchy.lgas]);
+
+  const selectedLga = useMemo(
+    () => filteredLgas.find((l) => l.id === delivery.lgaId) || null,
+    [filteredLgas, delivery.lgaId],
+  );
+
+  // Filter neighbourhoods strictly belonging to selected City & LGA
+  const filteredNeighbourhoods = useMemo(() => {
+    if (!delivery.cityId || !delivery.lgaId) return [];
+    return stateHierarchy.neighbourhoods.filter(
+      (n) => n.city_id === delivery.cityId && n.lga_id === delivery.lgaId,
+    );
+  }, [delivery.cityId, delivery.lgaId, stateHierarchy.neighbourhoods]);
+
+  const selectedNeighbourhood = useMemo(
+    () => filteredNeighbourhoods.find((n) => n.id === delivery.neighbourhoodId) || null,
+    [filteredNeighbourhoods, delivery.neighbourhoodId],
+  );
 
   const [promoInput, setPromoInput] = useState('');
   const [appliedPromo, setAppliedPromo] = useState(null);
@@ -91,14 +209,30 @@ export default function Checkout() {
     [enrichedItems],
   );
 
-  const deliveryEstimate = useMemo(
-    () => getDeliveryEstimate(delivery.state, delivery.landmarkZone, delivery.fulfillmentMethod),
-    [delivery.state, delivery.landmarkZone, delivery.fulfillmentMethod],
+  const pricing = useMemo(
+    () =>
+      resolveLocationPricing({
+        fulfillmentMethod: delivery.fulfillmentMethod,
+        country: delivery.country,
+        state: selectedState,
+        city: selectedCity,
+        lga: selectedLga,
+        neighbourhood: selectedNeighbourhood,
+        isUnlistedNeighbourhood: delivery.isUnlistedNeighbourhood,
+        subtotal: effectiveSubtotal,
+      }),
+    [
+      delivery.fulfillmentMethod,
+      delivery.country,
+      selectedState,
+      selectedCity,
+      selectedLga,
+      selectedNeighbourhood,
+      delivery.isUnlistedNeighbourhood,
+      effectiveSubtotal,
+    ],
   );
-  const deliveryFee = useMemo(
-    () => calculateDeliveryFee(delivery.state, effectiveSubtotal, delivery.landmarkZone, delivery.fulfillmentMethod),
-    [delivery.state, effectiveSubtotal, delivery.landmarkZone, delivery.fulfillmentMethod],
-  );
+  const deliveryFee = pricing.fee;
   const discountAmount = appliedPromo ? Number(appliedPromo.discount_amount || 0) : 0;
   const finalTotal = Math.max(0, effectiveSubtotal + deliveryFee - discountAmount);
 
@@ -125,9 +259,28 @@ export default function Checkout() {
     if (!EMAIL_RE.test(customer.email.trim())) errs.email = 'Please enter a valid email address.';
     if (customer.phone.replace(/\D/g, '').length < 7) errs.phone = 'Enter a valid phone number (e.g. 08012345678).';
     if (delivery.fulfillmentMethod === 'delivery') {
-      if (!delivery.state) errs.state = 'Select your delivery state.';
-      if (delivery.city.trim().length < 2) errs.city = 'Enter your city or LGA.';
-      if (delivery.address.trim().length < 5) errs.address = 'Enter your full street delivery address.';
+      if (delivery.country !== 'Nigeria') {
+        errs.country = 'Automated checkout currently supports Nigeria only.';
+      }
+      if (!selectedState) errs.state = 'Select your delivery state.';
+      if (selectedState && !selectedCity) errs.city = 'Select your city or town.';
+      if (selectedCity && !selectedLga) errs.lga = 'Select your Local Government Area (LGA).';
+      if (delivery.isUnlistedNeighbourhood) {
+        if (delivery.unlistedNeighbourhood.trim().length < 2) {
+          errs.neighbourhood = 'Enter the name of your unlisted neighbourhood.';
+        }
+      } else if (selectedLga && !selectedNeighbourhood) {
+        errs.neighbourhood = 'Select your area / neighbourhood (or report an unlisted area).';
+      }
+      if (!pricing.isCovered) {
+        errs.coverage = pricing.coverageReason || 'Selected location is outside current delivery coverage.';
+      }
+      if (delivery.nearestBusStop.trim().length < 2) {
+        errs.nearestBusStop = 'Enter your nearest bus stop, junction or popular landmark.';
+      }
+      if (delivery.address.trim().length < 5) {
+        errs.address = 'Enter your full house delivery address.';
+      }
     }
 
     const incomplete = items.find((i) => (i.sizes?.length && !i.size) || (i.colors?.length && !i.color));
@@ -137,6 +290,43 @@ export default function Checkout() {
 
     setFieldErrors(errs);
     return Object.keys(errs).length === 0;
+  };
+
+  const handleReportUnlisted = async () => {
+    setReportError('');
+    setReportMessage('');
+    if (!selectedState || !selectedCity || !selectedLga) {
+      setReportError('Please select your State, City, and LGA before reporting an unlisted neighbourhood.');
+      return;
+    }
+    if (delivery.unlistedNeighbourhood.trim().length < 2) {
+      setReportError('Enter your neighbourhood name first (at least 2 characters).');
+      return;
+    }
+    setReportBusy(true);
+    try {
+      await reportUnlistedNeighbourhood({
+        country: delivery.country,
+        stateId: selectedState.id,
+        cityId: selectedCity.id,
+        lgaId: selectedLga.id,
+        stateName: selectedState.name,
+        cityName: selectedCity.name,
+        lgaName: selectedLga.name,
+        neighbourhoodName: delivery.unlistedNeighbourhood.trim(),
+        nearestBusStop: delivery.nearestBusStop.trim(),
+        customerEmail: customer.email.trim(),
+        notes: delivery.instructions.trim(),
+      });
+      setReportMessage(
+        `Thanks! "${delivery.unlistedNeighbourhood.trim()}" (${selectedLga.name}, ${selectedCity.name}) has been logged for our logistics team to price and activate.`,
+      );
+      toast('Unlisted neighbourhood reported');
+    } catch (err) {
+      setReportError(err.message || 'Could not submit unlisted neighbourhood right now.');
+    } finally {
+      setReportBusy(false);
+    }
   };
 
   const handleApplyPromo = async () => {
@@ -176,14 +366,34 @@ export default function Checkout() {
           email: customer.email.trim(),
           phone: customer.phone.trim(),
         },
-        delivery: {
-          fulfillmentMethod: delivery.fulfillmentMethod,
-          state: delivery.fulfillmentMethod === 'pickup' ? 'Oyo' : delivery.state,
-          landmarkZone: delivery.fulfillmentMethod === 'delivery' && delivery.state === 'Oyo' ? delivery.landmarkZone : undefined,
-          city: delivery.fulfillmentMethod === 'pickup' ? 'Studio Pickup (Ibadan)' : delivery.city.trim(),
-          address: delivery.fulfillmentMethod === 'pickup' ? `MOTION Studio Pickup — ${STUDIO_PICKUP.location}` : delivery.address.trim(),
-          instructions: delivery.instructions.trim(),
-        },
+        delivery:
+          delivery.fulfillmentMethod === 'pickup'
+            ? {
+                fulfillmentMethod: 'pickup',
+                country: 'Nigeria',
+                state: 'Oyo',
+                city: 'Studio Pickup (Ibadan)',
+                lga: 'Ido',
+                neighbourhood: 'Kuola',
+                nearestBusStop: '',
+                address: `MOTION Studio Pickup — ${STUDIO_PICKUP.location}`,
+                instructions: delivery.instructions.trim(),
+              }
+            : {
+                fulfillmentMethod: 'delivery',
+                country: delivery.country,
+                stateId: selectedState?.id,
+                cityId: selectedCity?.id,
+                lgaId: selectedLga?.id,
+                neighbourhoodId: selectedNeighbourhood?.id,
+                state: selectedState?.name || '',
+                city: selectedCity?.name || '',
+                lga: selectedLga?.name || '',
+                neighbourhood: selectedNeighbourhood?.name || '',
+                nearestBusStop: delivery.nearestBusStop.trim(),
+                address: delivery.address.trim(),
+                instructions: delivery.instructions.trim(),
+              },
         items,
         discountCode: appliedPromo?.code || '',
       });
@@ -377,7 +587,17 @@ export default function Checkout() {
                 type="button"
                 onClick={() => {
                   setDelivery((d) => ({ ...d, fulfillmentMethod: 'pickup' }));
-                  setFieldErrors((fe) => ({ ...fe, state: '', city: '', address: '' }));
+                  setFieldErrors((fe) => ({
+                    ...fe,
+                    country: '',
+                    state: '',
+                    city: '',
+                    lga: '',
+                    neighbourhood: '',
+                    coverage: '',
+                    nearestBusStop: '',
+                    address: '',
+                  }));
                 }}
                 aria-pressed={delivery.fulfillmentMethod === 'pickup'}
                 className={`flex items-start gap-3 border p-4 text-left transition ${
@@ -427,127 +647,403 @@ export default function Checkout() {
                 </div>
               </div>
             ) : (
-              <div className="grid gap-5 sm:grid-cols-2">
-                <div>
-                  <label htmlFor="checkout-state" className="mb-1.5 block text-[0.65rem] uppercase tracking-[0.22em] text-muted">
-                    State *
-                  </label>
-                  <select
-                    id="checkout-state"
-                    required
-                    value={delivery.state}
-                    onChange={(e) => {
-                      setDelivery((d) => ({ ...d, state: e.target.value }));
-                      if (fieldErrors.state) setFieldErrors((fe) => ({ ...fe, state: '' }));
-                    }}
-                    className={`field ${fieldErrors.state ? '!border-red-500' : ''}`}
-                  >
-                    {NIGERIAN_STATES.map((st) => (
-                      <option key={st} value={st}>
-                        {st}
-                      </option>
-                    ))}
-                  </select>
-                  {fieldErrors.state && <p className="mt-1 text-xs text-red-400">{fieldErrors.state}</p>}
-                </div>
-
-                <div>
-                  <label htmlFor="checkout-city" className="mb-1.5 block text-[0.65rem] uppercase tracking-[0.22em] text-muted">
-                    City / Landmark *
-                  </label>
-                  <input
-                    id="checkout-city"
-                    type="text"
-                    autoComplete="address-level2"
-                    required
-                    placeholder={delivery.state === 'Oyo' ? 'e.g. Bodija, UI, Ring Road' : 'e.g. Lekki Phase 1'}
-                    value={delivery.city}
-                    onChange={(e) => {
-                      setDelivery((d) => ({ ...d, city: e.target.value }));
-                      if (fieldErrors.city) setFieldErrors((fe) => ({ ...fe, city: '' }));
-                    }}
-                    className={`field ${fieldErrors.city ? '!border-red-500' : ''}`}
-                  />
-                  {fieldErrors.city && <p className="mt-1 text-xs text-red-400">{fieldErrors.city}</p>}
-                </div>
-
-                {delivery.state === 'Oyo' && (
-                  <div className="sm:col-span-2">
-                    <span className="mb-2 block text-[0.65rem] uppercase tracking-[0.22em] text-muted">
-                      Oyo State Landmark Distance (₦1,500 – ₦4,000) *
-                    </span>
-                    <div className="grid gap-2.5 sm:grid-cols-3">
-                      {OYO_LANDMARK_ZONES.map((z) => {
-                        const active = delivery.landmarkZone === z.id;
-                        return (
-                          <button
-                            key={z.id}
-                            type="button"
-                            onClick={() => setDelivery((d) => ({ ...d, landmarkZone: z.id }))}
-                            aria-pressed={active}
-                            className={`flex flex-col justify-between border p-3.5 text-left transition ${
-                              active
-                                ? 'border-white bg-ink text-white ring-1 ring-white'
-                                : 'border-line bg-ink/50 text-muted hover:border-accent hover:text-white'
-                            }`}
-                          >
-                            <div>
-                              <div className="flex items-baseline justify-between gap-2">
-                                <span className="text-xs font-semibold uppercase tracking-wider text-white">
-                                  {formatPrice(z.fee)}
-                                </span>
-                                <span className="text-[0.6rem] uppercase tracking-wider text-muted">{z.eta}</span>
-                              </div>
-                              <p className="mt-1.5 text-xs font-medium text-white">{z.shortLabel}</p>
-                            </div>
-                            <p className="mt-1.5 text-[0.68rem] leading-snug text-muted">{z.examples}</p>
-                          </button>
-                        );
-                      })}
-                    </div>
+              <div className="space-y-5">
+                {locationsError && (
+                  <div className="flex items-start gap-2.5 border border-red-500/40 bg-red-500/10 p-3 text-xs text-red-300">
+                    <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+                    <span>{locationsError}</span>
                   </div>
                 )}
 
-                <div className="sm:col-span-2">
-                  <label htmlFor="checkout-address" className="mb-1.5 block text-[0.65rem] uppercase tracking-[0.22em] text-muted">
-                    Full Delivery Address *
-                  </label>
-                  <input
-                    id="checkout-address"
-                    type="text"
-                    autoComplete="street-address"
-                    required
-                    placeholder="House number, street name, estate or landmark"
-                    value={delivery.address}
-                    onChange={(e) => {
-                      setDelivery((d) => ({ ...d, address: e.target.value }));
-                      if (fieldErrors.address) setFieldErrors((fe) => ({ ...fe, address: '' }));
-                    }}
-                    className={`field ${fieldErrors.address ? '!border-red-500' : ''}`}
-                  />
-                  {fieldErrors.address && <p className="mt-1 text-xs text-red-400">{fieldErrors.address}</p>}
-                </div>
+                <div className="grid gap-5 sm:grid-cols-2">
+                  {/* 1. Country */}
+                  <div>
+                    <SearchableSelect
+                      id="checkout-country"
+                      label="1. Country"
+                      required
+                      value={delivery.country}
+                      placeholder="Select country"
+                      searchPlaceholder="Search country…"
+                      options={[
+                        { value: 'Nigeria', label: 'Nigeria', badge: 'NGN Delivery' },
+                        { value: 'International', label: 'Outside Nigeria (International)', badge: 'Quote Only', muted: true },
+                      ]}
+                      onChange={(nextCountry) => {
+                        setDelivery((d) => ({
+                          ...d,
+                          country: nextCountry,
+                          stateId: '',
+                          cityId: '',
+                          lgaId: '',
+                          neighbourhoodId: '',
+                          isUnlistedNeighbourhood: false,
+                          unlistedNeighbourhood: '',
+                        }));
+                        setReportMessage('');
+                        setReportError('');
+                        setFieldErrors((fe) => ({ ...fe, country: '', state: '', city: '', lga: '', neighbourhood: '', coverage: '' }));
+                      }}
+                      error={fieldErrors.country}
+                    />
+                  </div>
 
-                <div className="sm:col-span-2">
-                  <label htmlFor="checkout-notes" className="mb-1.5 block text-[0.65rem] uppercase tracking-[0.22em] text-muted">
-                    Delivery Instructions (Optional)
-                  </label>
-                  <textarea
-                    id="checkout-notes"
-                    rows={2}
-                    placeholder="Gate code, preferred delivery time, or drop-off note"
-                    value={delivery.instructions}
-                    onChange={(e) => setDelivery((d) => ({ ...d, instructions: e.target.value }))}
-                    className="field"
-                  />
+                  {/* 2. State */}
+                  <div>
+                    <SearchableSelect
+                      id="checkout-state"
+                      label="2. State"
+                      required
+                      disabled={delivery.country !== 'Nigeria'}
+                      loading={statesLoading}
+                      value={delivery.stateId}
+                      placeholder={delivery.country === 'Nigeria' ? 'Search all 36 states + FCT…' : 'Nigeria only'}
+                      searchPlaceholder="Search state or FCT…"
+                      emptyText="No matching state found."
+                      options={statesList.map((st) => ({
+                        value: st.id,
+                        label: st.name,
+                        badge: st.is_active ? 'Active' : 'Outside Coverage',
+                        muted: !st.is_active,
+                      }))}
+                      onChange={(nextStateId) => {
+                        setDelivery((d) => ({
+                          ...d,
+                          stateId: nextStateId,
+                          cityId: '',
+                          lgaId: '',
+                          neighbourhoodId: '',
+                          isUnlistedNeighbourhood: false,
+                          unlistedNeighbourhood: '',
+                        }));
+                        setReportMessage('');
+                        setReportError('');
+                        setFieldErrors((fe) => ({ ...fe, state: '', city: '', lga: '', neighbourhood: '', coverage: '' }));
+                      }}
+                      error={fieldErrors.state}
+                    />
+                  </div>
+
+                  {/* 3. City / Town */}
+                  <div>
+                    <SearchableSelect
+                      id="checkout-city"
+                      label="3. City / Town"
+                      required
+                      disabled={!delivery.stateId || hierarchyLoading || delivery.country !== 'Nigeria'}
+                      loading={hierarchyLoading}
+                      value={delivery.cityId}
+                      placeholder={
+                        !delivery.stateId
+                          ? 'Select a State first…'
+                          : stateHierarchy.cities.length === 0
+                            ? 'No cities configured yet'
+                            : 'Search city or town…'
+                      }
+                      searchPlaceholder="Search city or town…"
+                      emptyText="No matching city in this state."
+                      options={stateHierarchy.cities.map((c) => ({
+                        value: c.id,
+                        label: c.name,
+                        badge: c.is_active ? undefined : 'Outside Coverage',
+                        muted: !c.is_active,
+                      }))}
+                      onChange={(nextCityId) => {
+                        setDelivery((d) => ({
+                          ...d,
+                          cityId: nextCityId,
+                          lgaId: '',
+                          neighbourhoodId: '',
+                          isUnlistedNeighbourhood: false,
+                          unlistedNeighbourhood: '',
+                        }));
+                        setReportMessage('');
+                        setReportError('');
+                        setFieldErrors((fe) => ({ ...fe, city: '', lga: '', neighbourhood: '', coverage: '' }));
+                      }}
+                      error={fieldErrors.city}
+                    />
+                  </div>
+
+                  {/* 4. Local Government Area (LGA) */}
+                  <div>
+                    <SearchableSelect
+                      id="checkout-lga"
+                      label="4. Local Government Area (LGA)"
+                      required
+                      disabled={!delivery.cityId || hierarchyLoading}
+                      loading={hierarchyLoading}
+                      value={delivery.lgaId}
+                      placeholder={
+                        !delivery.cityId
+                          ? 'Select a City / Town first…'
+                          : filteredLgas.length === 0
+                            ? 'No LGAs linked'
+                            : 'Search LGA…'
+                      }
+                      searchPlaceholder="Search LGA…"
+                      emptyText="No matching LGA for this city."
+                      options={filteredLgas.map((l) => ({
+                        value: l.id,
+                        label: l.name,
+                        badge: l.is_active ? undefined : 'Outside Coverage',
+                        muted: !l.is_active,
+                      }))}
+                      onChange={(nextLgaId) => {
+                        setDelivery((d) => ({
+                          ...d,
+                          lgaId: nextLgaId,
+                          neighbourhoodId: '',
+                          isUnlistedNeighbourhood: false,
+                          unlistedNeighbourhood: '',
+                        }));
+                        setReportMessage('');
+                        setReportError('');
+                        setFieldErrors((fe) => ({ ...fe, lga: '', neighbourhood: '', coverage: '' }));
+                      }}
+                      error={fieldErrors.lga}
+                    />
+                  </div>
+
+                  {/* 5. Area / Neighbourhood */}
+                  <div className="sm:col-span-2">
+                    <SearchableSelect
+                      id="checkout-neighbourhood"
+                      label="5. Area / Neighbourhood"
+                      required
+                      disabled={!delivery.lgaId || hierarchyLoading}
+                      value={delivery.isUnlistedNeighbourhood ? '' : delivery.neighbourhoodId}
+                      placeholder={
+                        !delivery.lgaId
+                          ? 'Select an LGA first…'
+                          : delivery.isUnlistedNeighbourhood
+                            ? `Unlisted: ${delivery.unlistedNeighbourhood || 'Enter below'}`
+                            : filteredNeighbourhoods.length === 0
+                              ? 'No areas listed yet — click to report/enter area'
+                              : 'Search neighbourhood or area…'
+                      }
+                      searchPlaceholder="Search area / neighbourhood…"
+                      emptyText="Area not found below? Report an unlisted neighbourhood."
+                      options={filteredNeighbourhoods.map((n) => {
+                        const areaFee =
+                          n.delivery_fee !== null && n.delivery_fee !== undefined
+                            ? Number(n.delivery_fee)
+                            : Number(n.zone?.delivery_fee || 0);
+                        const effectiveAreaFee = effectiveSubtotal >= FREE_SHIPPING_THRESHOLD ? 0 : areaFee;
+                        const active = n.is_active !== false && (!n.zone || n.zone.is_active !== false || n.delivery_fee !== null);
+                        return {
+                          value: n.id,
+                          label: n.name,
+                          sublabel: n.zone?.name ? `${n.zone.name}${n.eta_text || n.zone.eta_text ? ` · ${n.eta_text || n.zone.eta_text}` : ''}` : undefined,
+                          badge: active ? (effectiveAreaFee === 0 ? 'FREE' : formatPrice(effectiveAreaFee)) : 'Outside Coverage',
+                          muted: !active,
+                        };
+                      })}
+                      onChange={(nextAreaId) => {
+                        setDelivery((d) => ({
+                          ...d,
+                          neighbourhoodId: nextAreaId,
+                          isUnlistedNeighbourhood: false,
+                          unlistedNeighbourhood: '',
+                        }));
+                        setReportMessage('');
+                        setReportError('');
+                        setFieldErrors((fe) => ({ ...fe, neighbourhood: '', coverage: '' }));
+                      }}
+                      actionLabel="+ My neighbourhood isn't listed — Enter / Report unlisted area"
+                      onAction={(typedQuery) => {
+                        setDelivery((d) => ({
+                          ...d,
+                          neighbourhoodId: '',
+                          isUnlistedNeighbourhood: true,
+                          unlistedNeighbourhood: typedQuery || d.unlistedNeighbourhood,
+                        }));
+                        setReportMessage('');
+                        setReportError('');
+                        setFieldErrors((fe) => ({ ...fe, neighbourhood: '', coverage: '' }));
+                      }}
+                      error={fieldErrors.neighbourhood}
+                    />
+
+                    {delivery.lgaId && !delivery.isUnlistedNeighbourhood && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setDelivery((d) => ({
+                            ...d,
+                            neighbourhoodId: '',
+                            isUnlistedNeighbourhood: true,
+                          }));
+                          setFieldErrors((fe) => ({ ...fe, neighbourhood: '', coverage: '' }));
+                        }}
+                        className="mt-2 text-[0.68rem] uppercase tracking-[0.16em] text-muted underline transition hover:text-white"
+                      >
+                        Can&apos;t find your area? Enter &amp; report an unlisted neighbourhood
+                      </button>
+                    )}
+                  </div>
+
+                  {/* Unlisted Neighbourhood Input & Report Action */}
+                  {delivery.isUnlistedNeighbourhood && (
+                    <div className="sm:col-span-2 border border-amber-500/35 bg-amber-500/10 p-4 space-y-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <p className="text-xs font-semibold uppercase tracking-wider text-amber-200">
+                          Report Unlisted Neighbourhood
+                        </p>
+                        {filteredNeighbourhoods.length > 0 && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setDelivery((d) => ({
+                                ...d,
+                                isUnlistedNeighbourhood: false,
+                                unlistedNeighbourhood: '',
+                              }))
+                            }
+                            className="text-[0.65rem] uppercase tracking-wider text-muted underline hover:text-white"
+                          >
+                            Back to listed areas
+                          </button>
+                        )}
+                      </div>
+
+                      <div className="flex flex-col gap-2.5 sm:flex-row">
+                        <input
+                          id="checkout-unlisted-neighbourhood"
+                          type="text"
+                          placeholder="Enter your neighbourhood / estate name"
+                          value={delivery.unlistedNeighbourhood}
+                          onChange={(e) => {
+                            setDelivery((d) => ({ ...d, unlistedNeighbourhood: e.target.value }));
+                            if (fieldErrors.neighbourhood) setFieldErrors((fe) => ({ ...fe, neighbourhood: '' }));
+                          }}
+                          className="field flex-1"
+                        />
+                        <button
+                          type="button"
+                          onClick={handleReportUnlisted}
+                          disabled={reportBusy}
+                          className="shrink-0 border border-white bg-white px-4 py-2.5 text-[0.68rem] font-semibold uppercase tracking-[0.18em] text-ink transition hover:bg-accent disabled:opacity-50"
+                        >
+                          {reportBusy ? 'Reporting…' : 'Report Neighbourhood'}
+                        </button>
+                      </div>
+
+                      {reportError && <p className="text-xs text-red-400">{reportError}</p>}
+                      {reportMessage && (
+                        <p className="flex items-start gap-1.5 text-xs text-emerald-300">
+                          <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                          <span>{reportMessage}</span>
+                        </p>
+                      )}
+                    </div>
+                  )}
+
+                  {/* Out-of-Coverage Warning */}
+                  {!pricing.isCovered && (
+                    <div className="sm:col-span-2 border border-amber-500/45 bg-amber-500/10 p-4 text-xs space-y-3" role="status">
+                      <div className="flex items-start gap-2.5 text-amber-200">
+                        <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-amber-400" />
+                        <div className="space-y-1">
+                          <p className="font-semibold uppercase tracking-wider text-white">Outside Current Delivery Coverage</p>
+                          <p className="leading-relaxed text-amber-100/90">{pricing.coverageReason}</p>
+                        </div>
+                      </div>
+                      <div className="flex flex-wrap gap-2.5">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setDelivery((d) => ({ ...d, fulfillmentMethod: 'pickup' }));
+                            setFieldErrors({});
+                          }}
+                          className="border border-white bg-white px-3.5 py-2 text-[0.65rem] font-semibold uppercase tracking-wider text-ink hover:bg-accent"
+                        >
+                          Switch to Studio Pickup (FREE)
+                        </button>
+                        <a
+                          href={`https://wa.me/${SITE.whatsappNumber}?text=${encodeURIComponent(
+                            `Hi MOTION, I want a courier delivery quote to ${[
+                              delivery.unlistedNeighbourhood || selectedNeighbourhood?.name,
+                              selectedLga?.name,
+                              selectedCity?.name,
+                              selectedState?.name,
+                              delivery.country,
+                            ]
+                              .filter(Boolean)
+                              .join(', ')}.`,
+                          )}`}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="inline-flex items-center gap-1.5 border border-line bg-ink px-3.5 py-2 text-[0.65rem] uppercase tracking-wider text-white hover:border-white"
+                        >
+                          <MessageCircle className="h-3.5 w-3.5" /> WhatsApp Courier Quote
+                        </a>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* 6. Nearest Bus Stop (Free-Text Input Only — NO Dropdown) */}
+                  <div className="sm:col-span-2">
+                    <label htmlFor="checkout-bus-stop" className="mb-1.5 block text-[0.65rem] uppercase tracking-[0.22em] text-muted">
+                      6. Nearest Bus Stop / Landmark *
+                    </label>
+                    <input
+                      id="checkout-bus-stop"
+                      type="text"
+                      required
+                      placeholder="e.g. Ring Road Total Filling Station, Admiralty Junction, Berger Bus Stop"
+                      value={delivery.nearestBusStop}
+                      onChange={(e) => {
+                        setDelivery((d) => ({ ...d, nearestBusStop: e.target.value }));
+                        if (fieldErrors.nearestBusStop) setFieldErrors((fe) => ({ ...fe, nearestBusStop: '' }));
+                      }}
+                      className={`field ${fieldErrors.nearestBusStop ? '!border-red-500' : ''}`}
+                    />
+                    {fieldErrors.nearestBusStop && <p className="mt-1 text-xs text-red-400">{fieldErrors.nearestBusStop}</p>}
+                  </div>
+
+                  {/* 7. Full House Address */}
+                  <div className="sm:col-span-2">
+                    <label htmlFor="checkout-address" className="mb-1.5 block text-[0.65rem] uppercase tracking-[0.22em] text-muted">
+                      7. Full House Address *
+                    </label>
+                    <input
+                      id="checkout-address"
+                      type="text"
+                      autoComplete="street-address"
+                      required
+                      placeholder="House / plot number, street name, apartment or estate"
+                      value={delivery.address}
+                      onChange={(e) => {
+                        setDelivery((d) => ({ ...d, address: e.target.value }));
+                        if (fieldErrors.address) setFieldErrors((fe) => ({ ...fe, address: '' }));
+                      }}
+                      className={`field ${fieldErrors.address ? '!border-red-500' : ''}`}
+                    />
+                    {fieldErrors.address && <p className="mt-1 text-xs text-red-400">{fieldErrors.address}</p>}
+                  </div>
+
+                  <div className="sm:col-span-2">
+                    <label htmlFor="checkout-notes" className="mb-1.5 block text-[0.65rem] uppercase tracking-[0.22em] text-muted">
+                      Delivery Instructions (Optional)
+                    </label>
+                    <textarea
+                      id="checkout-notes"
+                      rows={2}
+                      placeholder="Gate code, preferred delivery time, or drop-off note"
+                      value={delivery.instructions}
+                      onChange={(e) => setDelivery((d) => ({ ...d, instructions: e.target.value }))}
+                      className="field"
+                    />
+                  </div>
                 </div>
               </div>
             )}
 
-            {(delivery.fulfillmentMethod === 'pickup' || delivery.state) && (
+            {(delivery.fulfillmentMethod === 'pickup' || (selectedState && selectedNeighbourhood && pricing.isCovered)) && (
               <div className="mt-5 flex flex-wrap items-center justify-between gap-2 border border-line bg-ink/70 px-4 py-3 text-xs">
                 <span className="text-muted">
-                  Fulfilment: <strong className="text-white">{deliveryEstimate.zone}</strong> ({deliveryEstimate.eta})
+                  Fulfilment: <strong className="text-white">{pricing.zoneName}</strong> ({pricing.eta})
                 </span>
                 <span className="font-semibold text-white">
                   {deliveryFee === 0 ? 'FREE' : formatPrice(deliveryFee)}
@@ -654,10 +1150,24 @@ export default function Checkout() {
               </div>
               <div className="flex justify-between text-muted">
                 <span>
-                  {delivery.fulfillmentMethod === 'pickup' ? 'Studio Pickup (Ibadan)' : `Delivery (${delivery.state})`}
+                  {delivery.fulfillmentMethod === 'pickup'
+                    ? 'Studio Pickup (Ibadan)'
+                    : selectedNeighbourhood && selectedState
+                      ? `Delivery (${selectedNeighbourhood.name}, ${selectedState.name})`
+                      : selectedState
+                        ? `Delivery (${selectedState.name})`
+                        : 'Delivery Fee'}
                 </span>
                 <span className="text-white">
-                  {deliveryFee === 0 ? 'FREE' : formatPrice(deliveryFee)}
+                  {delivery.fulfillmentMethod === 'pickup'
+                    ? 'FREE'
+                    : !pricing.isCovered
+                      ? 'Outside Coverage'
+                      : !selectedNeighbourhood
+                        ? 'Select area'
+                        : deliveryFee === 0
+                          ? 'FREE'
+                          : formatPrice(deliveryFee)}
                 </span>
               </div>
               {delivery.fulfillmentMethod === 'delivery' && effectiveSubtotal < FREE_SHIPPING_THRESHOLD && (

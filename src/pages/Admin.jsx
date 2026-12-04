@@ -13,9 +13,11 @@ import CollectionsTab from '../components/admin/CollectionsTab';
 import ContentTab from '../components/admin/ContentTab';
 import SubscribersTab from '../components/admin/SubscribersTab';
 import OrdersTab from '../components/admin/OrdersTab';
+import DeliveryLocationsTab from '../components/admin/DeliveryLocationsTab';
 
 const TABS = [
   { id: 'orders', label: 'Orders', C: OrdersTab },
+  { id: 'locations', label: 'Delivery Locations', C: DeliveryLocationsTab },
   { id: 'products', label: 'Products', C: ProductsTab },
   { id: 'categories', label: 'Categories', C: CategoriesTab },
   { id: 'collections', label: 'Collections', C: CollectionsTab },

@@ -373,9 +373,19 @@ export default function OrdersTab() {
               <div className="space-y-1">
                 <p className="eyebrow">Delivery Destination</p>
                 <p className="text-sm font-semibold text-white">
-                  {selectedOrder.delivery_city}, {selectedOrder.delivery_state}
+                  {[selectedOrder.delivery_neighbourhood, selectedOrder.delivery_lga, selectedOrder.delivery_city, selectedOrder.delivery_state]
+                    .filter(Boolean)
+                    .join(', ')}
                 </p>
-                <p className="text-muted">{selectedOrder.delivery_address}</p>
+                <p className="text-muted">
+                  {selectedOrder.delivery_address}
+                  {selectedOrder.delivery_country ? ` · ${selectedOrder.delivery_country}` : ''}
+                </p>
+                {selectedOrder.nearest_bus_stop && (
+                  <p className="text-muted">
+                    Nearest Bus Stop: <span className="text-white">{selectedOrder.nearest_bus_stop}</span>
+                  </p>
+                )}
                 {selectedOrder.delivery_instructions && (
                   <p className="italic text-muted">Note: {selectedOrder.delivery_instructions}</p>
                 )}

@@ -229,7 +229,66 @@ async function runE2E() {
       }
 
       if (url.includes('/rest/v1/')) {
-        // Return empty arrays so fetchCatalog cleanly falls back to seedProducts/seedCategories/seedCollections
+        const u = new URL(url);
+        let restBody = [];
+        if (url.includes('/rest/v1/delivery_states')) {
+          restBody = [
+            { id: 'st-oyo', country: 'Nigeria', name: 'Oyo', code: 'OY', is_active: true, sort_order: 1, default_zone: null },
+            { id: 'st-lag', country: 'Nigeria', name: 'Lagos', code: 'LA', is_active: true, sort_order: 2, default_zone: null },
+            { id: 'st-bor', country: 'Nigeria', name: 'Borno', code: 'BO', is_active: false, sort_order: 27, default_zone: null },
+          ];
+        } else if (url.includes('/rest/v1/delivery_cities')) {
+          const stFilter = u.searchParams.get('state_id') || '';
+          if (stFilter.includes('st-oyo')) {
+            restBody = [{ id: 'ct-ib', state_id: 'st-oyo', name: 'Ibadan', is_active: true, sort_order: 1, default_zone: null }];
+          } else if (stFilter.includes('st-lag')) {
+            restBody = [
+              { id: 'ct-lek', state_id: 'st-lag', name: 'Lekki & Ajah', is_active: true, sort_order: 1, default_zone: null },
+              { id: 'ct-ike', state_id: 'st-lag', name: 'Ikeja', is_active: true, sort_order: 2, default_zone: null },
+            ];
+          }
+        } else if (url.includes('/rest/v1/delivery_lgas')) {
+          const stFilter = u.searchParams.get('state_id') || '';
+          if (stFilter.includes('st-oyo')) {
+            restBody = [{ id: 'lga-ido', state_id: 'st-oyo', name: 'Ido', is_active: true, default_zone: null }];
+          } else if (stFilter.includes('st-lag')) {
+            restBody = [
+              { id: 'lga-eti', state_id: 'st-lag', name: 'Eti-Osa', is_active: true, default_zone: null },
+              { id: 'lga-ike', state_id: 'st-lag', name: 'Ikeja', is_active: true, default_zone: null },
+            ];
+          }
+        } else if (url.includes('/rest/v1/delivery_city_lgas')) {
+          restBody = [
+            { city_id: 'ct-ib', lga_id: 'lga-ido' },
+            { city_id: 'ct-lek', lga_id: 'lga-eti' },
+            { city_id: 'ct-ike', lga_id: 'lga-ike' },
+          ];
+        } else if (url.includes('/rest/v1/delivery_neighbourhoods')) {
+          const stFilter = u.searchParams.get('state_id') || '';
+          if (stFilter.includes('st-oyo')) {
+            restBody = [
+              { id: 'nb-kuo', state_id: 'st-oyo', city_id: 'ct-ib', lga_id: 'lga-ido', name: 'Kuola', delivery_fee: 1500, eta_text: '1–2 working days', is_active: true, zone: { id: 'z-1', name: 'Ibadan Core', delivery_fee: 1500, eta_text: '1–2 working days', is_active: true } },
+              { id: 'nb-olo', state_id: 'st-oyo', city_id: 'ct-ib', lga_id: 'lga-ido', name: 'Ologuneru', delivery_fee: 3000, eta_text: '2–3 working days', is_active: true, zone: { id: 'z-2', name: 'Ibadan Outer', delivery_fee: 3000, eta_text: '2–3 working days', is_active: true } },
+            ];
+          } else if (stFilter.includes('st-lag')) {
+            restBody = [
+              { id: 'nb-vi', state_id: 'st-lag', city_id: 'ct-lek', lga_id: 'lga-eti', name: 'Victoria Island', delivery_fee: 5000, eta_text: '2–4 working days', is_active: true, zone: { id: 'z-3', name: 'Lagos Island, VI & Lekki', delivery_fee: 5500, eta_text: '2–4 working days', is_active: true } },
+              { id: 'nb-ajah', state_id: 'st-lag', city_id: 'ct-lek', lga_id: 'lga-eti', name: 'Ajah', delivery_fee: 6000, eta_text: '3–4 working days', is_active: true, zone: { id: 'z-4', name: 'Lagos Outer', delivery_fee: 6500, eta_text: '3–4 working days', is_active: true } },
+              { id: 'nb-allen', state_id: 'st-lag', city_id: 'ct-ike', lga_id: 'lga-ike', name: 'Allen Avenue', delivery_fee: 4500, eta_text: '2–3 working days', is_active: true, zone: { id: 'z-5', name: 'Lagos Mainland', delivery_fee: 4500, eta_text: '2–3 working days', is_active: true } },
+            ];
+          }
+        } else if (url.includes('/rest/v1/delivery_location_requests') && ev.request.method === 'POST') {
+          await cdp.send('Fetch.fulfillRequest', {
+            requestId: ev.requestId,
+            responseCode: 201,
+            responseHeaders: [
+              { name: 'Access-Control-Allow-Origin', value: '*' },
+              { name: 'Content-Type', value: 'application/json' },
+            ],
+            body: Buffer.from('[]').toString('base64'),
+          });
+          return;
+        }
         await cdp.send('Fetch.fulfillRequest', {
           requestId: ev.requestId,
           responseCode: 200,
@@ -237,7 +296,7 @@ async function runE2E() {
             { name: 'Access-Control-Allow-Origin', value: '*' },
             { name: 'Content-Type', value: 'application/json' },
           ],
-          body: Buffer.from('[]').toString('base64'),
+          body: Buffer.from(JSON.stringify(restBody)).toString('base64'),
         });
         return;
       }
@@ -383,7 +442,56 @@ async function runE2E() {
     assert.equal(valMsg, true, 'Checkout form should validate required customer & delivery fields');
     console.log('✓ Checkout form validation caught empty fields');
 
-    // Fill checkout form cleanly using React-compatible native value setter
+    // Helper to choose from SearchableSelect (waits for async state hierarchy loads)
+    const selectOption = async (buttonId, optionLabel) => {
+      for (let w = 0; w < 25; w++) {
+        const ready = await cdp.evaluate(`(() => { const b = document.querySelector(${JSON.stringify(buttonId)}); return Boolean(b && !b.disabled); })()`);
+        if (ready) break;
+        await sleep(100);
+      }
+      await cdp.evaluate(`document.querySelector(${JSON.stringify(buttonId)})?.click()`);
+      await sleep(120);
+      const clicked = await cdp.evaluate(`
+        (() => {
+          const btns = Array.from(document.querySelectorAll('[role="option"]'));
+          const match = btns.find(b => b.textContent.includes(${JSON.stringify(optionLabel)}));
+          if (match) { match.click(); return true; }
+          return false;
+        })()
+      `);
+      assert.equal(clicked, true, `Expected option "${optionLabel}" in ${buttonId}`);
+      await sleep(200);
+    };
+
+    // Out-of-coverage check on Borno state
+    await selectOption('#checkout-state', 'Borno');
+    const showsOutCoverage = await cdp.evaluate('document.body.innerText.toLowerCase().includes("outside current delivery coverage")');
+    assert.equal(showsOutCoverage, true, 'Selecting inactive state must clearly inform customer of outside coverage');
+    console.log('✓ Out-of-coverage notice verified for inactive state (Borno)');
+
+    // Select Oyo -> Ibadan -> Ido -> Kuola (₦1,500) then switch State to Lagos & verify cascade reset
+    await selectOption('#checkout-state', 'Oyo');
+    await selectOption('#checkout-city', 'Ibadan');
+    await selectOption('#checkout-lga', 'Ido');
+    await selectOption('#checkout-neighbourhood', 'Kuola');
+    const oyoFeeShown = await cdp.evaluate('document.body.innerText.includes("₦1,500")');
+    assert.equal(oyoFeeShown, true, 'Selecting Kuola (Ido, Ibadan) should display ₦1,500 fee');
+
+    // Change State to Lagos -> confirm City/LGA/Neighbourhood reset automatically
+    await selectOption('#checkout-state', 'Lagos');
+    const cityWasReset = await cdp.evaluate('document.querySelector("#checkout-city").innerText.includes("Search city or town") && document.querySelector("#checkout-lga").disabled === true');
+    assert.equal(cityWasReset, true, 'Changing State must automatically reset City, LGA and Neighbourhood');
+
+    // Lagos -> Lekki & Ajah -> Eti-Osa -> Victoria Island (₦5,000) vs Ajah (₦6,000) inside SAME LGA
+    await selectOption('#checkout-city', 'Lekki & Ajah');
+    await selectOption('#checkout-lga', 'Eti-Osa');
+    await selectOption('#checkout-neighbourhood', 'Ajah');
+    assert.equal(await cdp.evaluate('document.body.innerText.includes("₦6,000")'), true, 'Ajah should display ₦6,000');
+    await selectOption('#checkout-neighbourhood', 'Victoria Island');
+    assert.equal(await cdp.evaluate('document.body.innerText.includes("₦5,000")'), true, 'Victoria Island should display ₦5,000 within same Eti-Osa LGA');
+    console.log('✓ Hierarchical State->City->LGA->Neighbourhood cascading reset & per-area pricing verified');
+
+    // Fill Customer Info + Nearest Bus Stop (text input) + Full House Address
     await cdp.evaluate(`
       (() => {
         const setVal = (sel, val) => {
@@ -396,10 +504,11 @@ async function runE2E() {
         setVal('#checkout-name', 'Chidi Okonkwo');
         setVal('#checkout-email', 'chidi@example.com');
         setVal('#checkout-phone', '08012345678');
-        setVal('#checkout-city', 'Lekki');
+        setVal('#checkout-bus-stop', 'Admiralty Way Junction');
         setVal('#checkout-address', '14 Admiralty Way, Lekki Phase 1');
       })()
     `);
+    assert.equal(await cdp.evaluate('document.querySelector("#checkout-bus-stop")?.tagName'), 'INPUT', 'Nearest Bus Stop must be a free-text INPUT, not a dropdown');
     await sleep(150);
     await cdp.evaluate(`document.querySelector('form button[type="submit"]')?.click()`);
     for (let i = 0; i < 40; i++) {
@@ -408,6 +517,12 @@ async function runE2E() {
     }
     assert.ok(initRequestCaptured, 'initialize-payment Edge Function should be invoked');
     assert.equal(initRequestCaptured.total_amount, undefined, 'Frontend must NOT send authoritative total_amount to server');
+    assert.equal(initRequestCaptured.delivery.country, 'Nigeria');
+    assert.equal(initRequestCaptured.delivery.stateId, 'st-lag');
+    assert.equal(initRequestCaptured.delivery.cityId, 'ct-lek');
+    assert.equal(initRequestCaptured.delivery.lgaId, 'lga-eti');
+    assert.equal(initRequestCaptured.delivery.neighbourhoodId, 'nb-vi');
+    assert.equal(initRequestCaptured.delivery.nearestBusStop, 'Admiralty Way Junction');
     assert.equal(initRequestCaptured.items[0].quantity, 2);
 
     const receiptReady = await cdp.evaluate('document.body.innerText.toLowerCase().includes("payment successful") && document.body.innerText.includes("MTN-E2E-PAID-001")');

@@ -459,9 +459,19 @@ export default function Receipt() {
           <div>
             <p className="eyebrow mb-2 print:text-neutral-500">Delivery Address</p>
             <p className="text-sm font-semibold text-white print:text-black">
-              {receipt.delivery_city}, {receipt.delivery_state}
+              {[receipt.delivery_neighbourhood, receipt.delivery_lga, receipt.delivery_city, receipt.delivery_state]
+                .filter(Boolean)
+                .join(', ')}
             </p>
-            <p className="mt-1 text-xs leading-relaxed text-muted print:text-neutral-700">{receipt.delivery_address}</p>
+            <p className="mt-1 text-xs leading-relaxed text-muted print:text-neutral-700">
+              {receipt.delivery_address}
+              {receipt.delivery_country ? ` · ${receipt.delivery_country}` : ''}
+            </p>
+            {receipt.nearest_bus_stop && (
+              <p className="mt-1 text-xs text-muted print:text-neutral-700">
+                Nearest Bus Stop: <span className="text-white print:text-black">{receipt.nearest_bus_stop}</span>
+              </p>
+            )}
             {receipt.delivery_instructions && (
               <p className="mt-1 text-xs italic text-muted print:text-neutral-600">
                 Note: {receipt.delivery_instructions}

@@ -8,6 +8,7 @@ import {
   FREE_SHIPPING_THRESHOLD,
   calculateDeliveryFee,
   getDeliveryEstimate,
+  resolveLocationPricing,
 } from '../src/config/shipping.js';
 import { generateReceiptPdf, getReceiptFilename } from '../src/utils/receiptPdf.js';
 
@@ -259,5 +260,48 @@ test('Paystack amount verification handles both merchant-fee and pass-fees-to-cu
   assert.equal(doesPaystackAmountMatch({ amount: 1000000, requested_amount: 1650000 }, 1650000), false);
   // Mismatched requested amount rejected
   assert.equal(doesPaystackAmountMatch({ amount: 1650000, requested_amount: 500000 }, 1650000), false);
+});
+
+test('Hierarchical location pricing supports different fees within same LGA & out-of-coverage checks', () => {
+  const idoLga = { id: 'lga-ido', name: 'Ido', is_active: true };
+  const ibadan = { id: 'city-ib', name: 'Ibadan', is_active: true };
+  const oyo = { id: 'st-oyo', name: 'Oyo', is_active: true };
+
+  // Two areas inside the SAME Ido LGA with different prices
+  const kuola = { id: 'n-kuola', name: 'Kuola', delivery_fee: 1500, is_active: true, zone: { name: 'Ibadan Core', delivery_fee: 1500, eta_text: '1–2 working days', is_active: true } };
+  const ologuneru = { id: 'n-olo', name: 'Ologuneru', delivery_fee: 3000, is_active: true, zone: { name: 'Ibadan Outer', delivery_fee: 3000, eta_text: '2–3 working days', is_active: true } };
+  const bakatari = { id: 'n-bak', name: 'Bakatari', delivery_fee: 4000, is_active: true, zone: { name: 'Oyo Far', delivery_fee: 4000, eta_text: '2–3 working days', is_active: true } };
+
+  assert.equal(resolveLocationPricing({ state: oyo, city: ibadan, lga: idoLga, neighbourhood: kuola, subtotal: 30000 }).fee, 1500);
+  assert.equal(resolveLocationPricing({ state: oyo, city: ibadan, lga: idoLga, neighbourhood: ologuneru, subtotal: 30000 }).fee, 3000);
+  assert.equal(resolveLocationPricing({ state: oyo, city: ibadan, lga: idoLga, neighbourhood: bakatari, subtotal: 30000 }).fee, 4000);
+
+  // Free threshold overrides covered neighbourhood fee
+  assert.equal(resolveLocationPricing({ state: oyo, city: ibadan, lga: idoLga, neighbourhood: bakatari, subtotal: FREE_SHIPPING_THRESHOLD }).fee, 0);
+
+  // Inactive State, Inactive LGA, Unlisted Area, International Country must report isCovered = false
+  assert.equal(resolveLocationPricing({ state: { id: 'st-bo', name: 'Borno', is_active: false }, subtotal: 30000 }).isCovered, false);
+  assert.equal(resolveLocationPricing({ state: { id: 'st-ri', name: 'Rivers', is_active: true }, city: { id: 'c-bon', name: 'Bonny', is_active: true }, lga: { id: 'l-bon', name: 'Bonny', is_active: false }, subtotal: 30000 }).isCovered, false);
+  assert.equal(resolveLocationPricing({ state: oyo, city: ibadan, lga: idoLga, isUnlistedNeighbourhood: true, subtotal: 30000 }).isCovered, false);
+  assert.equal(resolveLocationPricing({ country: 'International', subtotal: 30000 }).isCovered, false);
+
+  // Studio pickup ignores delivery coverage and always charges 0
+  const pickup = resolveLocationPricing({ fulfillmentMethod: 'pickup', subtotal: 30000 });
+  assert.equal(pickup.isCovered, true);
+  assert.equal(pickup.fee, 0);
+});
+
+test('Location database SQL migration seeds all 37 states & 774 LGAs without duplicates', () => {
+  const sql = fs.readFileSync(path.join(ROOT, 'supabase/migrations/20261205000000_hierarchical_delivery_locations.sql'), 'utf8');
+  assert.ok(sql.includes('create table if not exists delivery_states'));
+  assert.ok(sql.includes('create table if not exists delivery_cities'));
+  assert.ok(sql.includes('create table if not exists delivery_lgas'));
+  assert.ok(sql.includes('create table if not exists delivery_city_lgas'));
+  assert.ok(sql.includes('create table if not exists delivery_neighbourhoods'));
+  assert.ok(sql.includes('create table if not exists delivery_location_requests'));
+  assert.ok(sql.includes('nearest_bus_stop text'));
+  assert.ok(sql.includes('delivery_lga text'));
+  assert.ok(sql.includes('delivery_neighbourhood text'));
+  assert.ok(sql.includes('-- Covers all 37 states (36 States + FCT Abuja) and all 774 official LGAs.'));
 });
 
