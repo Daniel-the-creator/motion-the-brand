@@ -365,6 +365,7 @@ async function runE2E() {
     await sleep(150);
     const pickupActive = await cdp.evaluate(`
       document.body.innerText.includes('Studio Pickup (Ibadan)') &&
+      document.body.innerText.toLowerCase().includes('ready within 2 days') &&
       document.body.innerText.includes('FREE') &&
       !document.querySelector('#checkout-address')
     `);

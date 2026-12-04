@@ -23,6 +23,7 @@ import {
   FREE_SHIPPING_THRESHOLD,
   NIGERIAN_STATES,
   OYO_LANDMARK_ZONES,
+  STUDIO_PICKUP,
   calculateDeliveryFee,
   getDeliveryEstimate,
 } from '../config/shipping';
@@ -180,7 +181,7 @@ export default function Checkout() {
           state: delivery.fulfillmentMethod === 'pickup' ? 'Oyo' : delivery.state,
           landmarkZone: delivery.fulfillmentMethod === 'delivery' && delivery.state === 'Oyo' ? delivery.landmarkZone : undefined,
           city: delivery.fulfillmentMethod === 'pickup' ? 'Studio Pickup (Ibadan)' : delivery.city.trim(),
-          address: delivery.fulfillmentMethod === 'pickup' ? 'MOTION Studio Pickup — Ibadan, Oyo State' : delivery.address.trim(),
+          address: delivery.fulfillmentMethod === 'pickup' ? `MOTION Studio Pickup — ${STUDIO_PICKUP.location}` : delivery.address.trim(),
           instructions: delivery.instructions.trim(),
         },
         items,
@@ -391,7 +392,7 @@ export default function Checkout() {
                     <p className="text-xs font-semibold uppercase tracking-wider text-white">Pick Up at Studio</p>
                     <span className="bg-emerald-500 px-1.5 py-0.5 text-[0.56rem] font-bold uppercase tracking-wider text-ink">FREE</span>
                   </div>
-                  <p className="mt-1 text-[0.7rem] text-muted">Collect in Ibadan, Oyo State · ₦0</p>
+                  <p className="mt-1 text-[0.7rem] text-muted">Collect in {STUDIO_PICKUP.location} · ₦0</p>
                 </div>
               </button>
             </div>
@@ -403,10 +404,10 @@ export default function Checkout() {
                     Studio Pickup Selected (₦0 Delivery Fee)
                   </p>
                   <p className="mt-1.5 text-white">
-                    <strong>Studio Location:</strong> {SITE.contact.address}
+                    <strong>Studio Location:</strong> {STUDIO_PICKUP.location}
                   </p>
                   <p className="mt-1 text-muted">
-                    Orders are typically ready within <strong>24 hours</strong> of payment confirmation. We will reach out on{' '}
+                    Orders are typically <strong>{STUDIO_PICKUP.eta.toLowerCase()}</strong> of payment confirmation. We will reach out on{' '}
                     <strong className="text-white">{SITE.contact.phone}</strong> / WhatsApp with exact pickup directions once your piece is packed.
                   </p>
                 </div>

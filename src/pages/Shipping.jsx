@@ -1,6 +1,7 @@
 import Button from '../components/ui/Button';
 import { useUI } from '../context/UIContext';
 import { SITE } from '../config/site';
+import { STUDIO_PICKUP } from '../config/shipping';
 
 const SECTIONS = [
   {
@@ -9,7 +10,7 @@ const SECTIONS = [
   },
   {
     title: 'Delivery Timelines & Studio Pickup',
-    body: 'Studio Pickup (Ibadan, Oyo State): FREE (₦0, ready within 24 hours). Oyo State delivery: 2–3 working days (₦1,500–₦4,000 depending on landmark distance). Lagos, Ogun & Osun: 2–4 working days (₦4,500). Other Nigerian states & FCT Abuja: 3–7 working days (₦12,000). FREE nationwide shipping on orders of ₦150,000+. International courier: 7–14 working days on quote.',
+    body: `Studio Pickup (${STUDIO_PICKUP.location}): FREE (₦0, ${STUDIO_PICKUP.eta.toLowerCase()}). Oyo State delivery: 2–3 working days (₦1,500–₦4,000 depending on landmark distance). Lagos, Ogun & Osun: 2–4 working days (₦4,500). Other Nigerian states & FCT Abuja: 3–7 working days (₦12,000). FREE nationwide shipping on orders of ₦150,000+. International courier: 7–14 working days on quote.`,
   },
   {
     title: 'Return & Exchange Policy',

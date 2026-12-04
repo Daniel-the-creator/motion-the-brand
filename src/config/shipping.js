@@ -68,6 +68,11 @@ export const OYO_LANDMARK_ZONES = [
 
 export const FREE_SHIPPING_THRESHOLD = 150000;
 
+export const STUDIO_PICKUP = {
+  location: 'Kuola, Ibadan, Oyo State',
+  eta: 'Ready within 2 days',
+};
+
 export function getOyoZone(zoneId) {
   return OYO_LANDMARK_ZONES.find((z) => z.id === zoneId) || OYO_LANDMARK_ZONES[0];
 }
@@ -76,8 +81,8 @@ export function getDeliveryEstimate(state, landmarkZone = 'oyo-core', fulfillmen
   if (fulfillmentMethod === 'pickup') {
     return {
       fee: 0,
-      eta: 'Ready within 2 days',
-      zone: 'Studio Pickup — kuola, Ibadan, Oyo State',
+      eta: STUDIO_PICKUP.eta,
+      zone: `Studio Pickup — ${STUDIO_PICKUP.location}`,
     };
   }
   const normalized = String(state || '').trim().toLowerCase();

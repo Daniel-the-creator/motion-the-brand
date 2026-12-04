@@ -45,7 +45,7 @@ Deno.serve(async (req) => {
     const landmarkZone = String(delivery.landmarkZone || 'oyo-core').trim();
     const city = fulfillmentMethod === 'pickup' ? 'Studio Pickup (Ibadan)' : String(delivery.city || '').trim();
     const address = fulfillmentMethod === 'pickup'
-      ? 'MOTION Studio Pickup — Ibadan, Oyo State'
+      ? 'MOTION Studio Pickup — Kuola, Ibadan, Oyo State'
       : String(delivery.address || '').trim();
     const rawInstructions = String(delivery.instructions || '').trim();
     const isOyo = state.toLowerCase() === 'oyo';
