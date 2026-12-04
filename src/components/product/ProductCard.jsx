@@ -1,8 +1,9 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Eye, Plus, X } from 'lucide-react';
+import { Check, Eye, Plus, X } from 'lucide-react';
 import SafeImage from '../ui/SafeImage';
+import { SITE } from '../../config/site';
 import { formatPrice, getBookingState, resolveColorImage } from '../../utils/format';
 import { useCart } from '../../context/CartContext';
 import { useUI } from '../../context/UIContext';
@@ -14,9 +15,11 @@ export default function ProductCard({ product, index = 0 }) {
   const [size, setSize] = useState(null);
   const [color, setColor] = useState(null);
   const [previewImg, setPreviewImg] = useState(null);
+  const [justAdded, setJustAdded] = useState(false);
 
   const booking = getBookingState(product);
   const soldOut = product.stock <= 0 || Boolean(booking?.expired);
+  const lowStock = !soldOut && !booking && product.stock <= SITE.lowStockThreshold;
   const needsSize = product.sizes.length > 0;
   const needsColor = product.colors.length > 0;
   const autoSize = product.sizes.length === 1 ? product.sizes[0] : null;
@@ -29,6 +32,8 @@ export default function ProductCard({ product, index = 0 }) {
     setPicking(false);
     setSize(null);
     setColor(null);
+    setJustAdded(true);
+    setTimeout(() => setJustAdded(false), 1400);
   };
 
   const onQuickAdd = (e) => {
@@ -87,6 +92,11 @@ export default function ProductCard({ product, index = 0 }) {
               Drop 001
             </span>
           )}
+          {lowStock && (
+            <span className="border border-amber-400/50 bg-ink/90 px-2 py-0.5 text-[0.52rem] font-semibold uppercase tracking-[0.18em] text-amber-300">
+              Only {product.stock} Left
+            </span>
+          )}
           {soldOut && (
             <span className="border border-line bg-ink/90 px-2.5 py-1 text-[0.58rem] uppercase tracking-[0.2em] text-muted">
               {booking?.expired ? 'Booking Closed' : 'Sold Out'}
@@ -120,10 +130,12 @@ export default function ProductCard({ product, index = 0 }) {
             onClick={onQuickAdd}
             disabled={soldOut}
             aria-label={`Quick add ${product.name}`}
-            title="Quick add to bag"
-            className="flex h-10 w-10 items-center justify-center bg-ink text-white transition-colors hover:bg-neutral-800 disabled:hidden"
+            title={justAdded ? 'Added to bag' : 'Quick add to bag'}
+            className={`flex h-10 w-10 items-center justify-center transition-colors disabled:hidden ${
+              justAdded ? 'bg-emerald-500 text-ink' : 'bg-ink text-white hover:bg-neutral-800'
+            }`}
           >
-            <Plus className="h-4 w-4" />
+            {justAdded ? <Check className="h-4 w-4" /> : <Plus className="h-4 w-4" />}
           </button>
         </div>
 

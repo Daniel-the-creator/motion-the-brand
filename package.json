@@ -7,6 +7,7 @@
     "@tailwindcss/vite": "^4.3.5",
     "@vitejs/plugin-react": "^6.3.0",
     "framer-motion": "^14.12.0",
+    "jspdf": "^4.2.1",
     "lucide-react": "^1.71.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
@@ -17,7 +18,8 @@
   "scripts": {
     "build": "vite build && node -e \"import('node:fs').then(fs => fs.cpSync('dist', 'build', { recursive: true }))\"",
     "dev": "vite",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "test": "node --test tests/ecommerce.test.mjs"
   },
   "engines": {
     "node": ">=20.19.0"

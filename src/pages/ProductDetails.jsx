@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
-import { ChevronDown, Clock, Flame, Maximize2, MessageCircle, Minus, Plus, Ruler, X } from 'lucide-react';
+import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Check, ChevronDown, Clock, Flame, Lock, Maximize2, MessageCircle, Minus, Plus, Ruler, X } from 'lucide-react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { useCatalog } from '../context/CatalogContext';
 import { useCart } from '../context/CartContext';
@@ -27,16 +27,17 @@ const ACCORDION_ITEMS = [
   },
   {
     id: 'shipping',
-    title: 'WhatsApp Ordering & Dispatch',
-    body: 'Orders are sent directly to our WhatsApp concierge (0704 567 8882) for instant stock verification, delivery calculation, and direct payment details. Lagos delivery: 1–3 working days; nationwide: 3–7 working days.',
+    title: 'Checkout & Nationwide Dispatch',
+    body: 'Pay securely online via Paystack (Card, Bank Transfer, or USSD) to receive an instant verified receipt and A4 PDF download. Oyo State delivery starts from ₦1,500 based on landmark distance; nationwide: 3–7 working days. Need styling help? Use our 24/7 WhatsApp or Snapchat concierge.',
   },
 ];
 
 export default function ProductDetails() {
   const { slug } = useParams();
+  const navigate = useNavigate();
   const { products, categories, loading } = useCatalog();
   const { addItem } = useCart();
-  const { openSizeGuide } = useUI();
+  const { openSizeGuide, toast } = useUI();
 
   const product = products.find((p) => p.slug === slug);
   const [activeImg, setActiveImg] = useState(0);
@@ -46,6 +47,7 @@ export default function ProductDetails() {
   const [showErrors, setShowErrors] = useState(false);
   const [zoomOpen, setZoomOpen] = useState(false);
   const [openAcc, setOpenAcc] = useState('fabric');
+  const [addedFlash, setAddedFlash] = useState(false);
 
   useEffect(() => {
     setActiveImg(0);
@@ -98,6 +100,18 @@ export default function ProductDetails() {
       return;
     }
     addItem(product, { size, color, quantity });
+    toast(`${product.name} added to bag`);
+    setAddedFlash(true);
+    setTimeout(() => setAddedFlash(false), 1600);
+  };
+
+  const handleBuyNow = () => {
+    if (sizeMissing || colorMissing) {
+      setShowErrors(true);
+      return;
+    }
+    addItem(product, { size, color, quantity }, { openDrawer: false });
+    navigate('/checkout');
   };
 
   const handleInstantWhatsApp = () => {
@@ -364,15 +378,26 @@ export default function ProductDetails() {
                 ? 'Booking Closed'
                 : soldOut
                   ? 'Sold out'
-                  : booking
-                    ? `Book Your Slot — ${formatPrice(product.price)}`
-                    : 'Add to bag'}
+                  : addedFlash
+                    ? <><Check className="h-4 w-4" /> Added to Bag</>
+                    : booking
+                      ? `Book Your Slot — ${formatPrice(product.price)}`
+                      : 'Add to bag'}
             </Button>
             {!soldOut && (
-              <Button variant="outline" onClick={handleInstantWhatsApp} className="w-full">
-                <MessageCircle className="h-4 w-4" />{' '}
-                {booking ? 'Book Slot Instantly via WhatsApp' : 'Instant Order via WhatsApp'}
-              </Button>
+              <>
+                <Button variant="outline" onClick={handleBuyNow} className="w-full">
+                  <Lock className="h-3.5 w-3.5" /> Buy Now · Paystack Checkout
+                </Button>
+                <button
+                  type="button"
+                  onClick={handleInstantWhatsApp}
+                  className="flex w-full items-center justify-center gap-1.5 py-2 text-[0.65rem] uppercase tracking-[0.2em] text-muted transition hover:text-white"
+                >
+                  <MessageCircle className="h-3.5 w-3.5" />
+                  {booking ? 'Or Book Slot on WhatsApp' : 'Or Instant Order via WhatsApp'}
+                </button>
+              </>
             )}
           </div>
 

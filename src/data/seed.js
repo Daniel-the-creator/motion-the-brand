@@ -211,7 +211,7 @@ export const seedContent = {
     image: placeholder('Campaign Hero', 1, '16:9'),
     eyebrow: 'DROP 001 / CAMPAIGN',
     headline: 'BUILT TO MOVE.',
-    subtext: 'Streetwear designed for those who refuse to stand still.',
+    subtext: 'Built for those who refuse to be stagnant. Driven by purpose, powered by ambition, and always moving forward. Never stagnant. Always in motion.',
   },
   promo: {
     enabled: true,
@@ -224,9 +224,9 @@ export const seedContent = {
   },
   about: {
     headline: "WE DON'T FOLLOW MOVEMENT. WE CREATE IT.",
-    story: 'MOTION began as a sketchbook and a stubborn idea: that streetwear could carry the energy of the city without shouting. Every piece is cut, tested and refined until it moves the way you do.\n\nWe build heavyweight fabrics, considered silhouettes and graphics with intent — made in small runs, so what you wear stays yours.',
+    story: 'MOTION began as a sketchbook and a stubborn idea: that streetwear could carry the energy of the city without shouting. Built for those who refuse to be stagnant — every piece is cut, tested and refined until it moves the way you do.\n\nDriven by purpose and powered by ambition, we craft heavyweight fabrics, considered silhouettes and graphics with intent — made in small runs, so what you wear stays yours.',
     philosophy: 'Restraint is the loudest statement. We design in black, bone, crimson and white, and let fit, fabric and form do the talking. Nothing unnecessary. Nothing borrowed.',
-    represents: 'Motion is momentum — the walk to the studio, the late train home, the leap into something new. MOTION represents the ones who never wait for permission to move.',
+    represents: 'MOTION — Built for those who refuse to be stagnant. Driven by purpose, powered by ambition, and always moving forward. Never stagnant. Always in motion.',
     images: [P('motion-inclined-black', 'png'), P('alien-hustle-tee'), P('risk-takers-white')],
   },
 };

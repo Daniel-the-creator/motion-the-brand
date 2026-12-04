@@ -9,6 +9,9 @@ import CollectionDetail from './pages/CollectionDetail';
 import About from './pages/About';
 import Contact from './pages/Contact';
 import Shipping from './pages/Shipping';
+import Checkout from './pages/Checkout';
+import PaymentCallback from './pages/PaymentCallback';
+import Receipt from './pages/Receipt';
 import NotFound from './pages/NotFound';
 import { Spinner } from './components/ui/States';
 
@@ -27,6 +30,11 @@ export default function App() {
         <Route path="/about" element={<About />} />
         <Route path="/contact" element={<Contact />} />
         <Route path="/shipping" element={<Shipping />} />
+        <Route path="/checkout" element={<Checkout />} />
+        <Route path="/payment/callback" element={<PaymentCallback />} />
+        <Route path="/checkout/verify" element={<PaymentCallback />} />
+        <Route path="/receipt" element={<Receipt />} />
+        <Route path="/receipt/:orderNumber" element={<Receipt />} />
         <Route path="/admin" element={<Suspense fallback={<div className="pt-32"><Spinner /></div>}><Admin /></Suspense>} />
         <Route path="*" element={<NotFound />} />
       </Route>

@@ -1,7 +1,7 @@
 import { Link } from 'react-router-dom';
 
 const base =
-  'inline-flex items-center justify-center gap-2 px-7 py-4 text-[0.72rem] font-medium uppercase tracking-[0.22em] transition-colors duration-300 disabled:cursor-not-allowed disabled:opacity-40 min-h-12';
+  'inline-flex items-center justify-center gap-2 px-7 py-4 text-[0.72rem] font-medium uppercase tracking-[0.22em] transition-all duration-200 active:scale-[0.985] disabled:cursor-not-allowed disabled:opacity-40 disabled:active:scale-100 min-h-12';
 
 const variants = {
   primary: 'bg-white text-ink hover:bg-accent',

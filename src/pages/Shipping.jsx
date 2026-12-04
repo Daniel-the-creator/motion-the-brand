@@ -2,10 +2,10 @@ import Button from '../components/ui/Button';
 import { useUI } from '../context/UIContext';
 
 const SECTIONS = [
-  { title: 'Ordering', body: 'Orders are placed through WhatsApp. Once you send your order message, we confirm availability, delivery cost and payment details with you directly.' },
-  { title: 'Delivery within Nigeria', body: 'Lagos: 1–3 working days. Other states: 3–7 working days. Delivery fees depend on your location and are confirmed on WhatsApp.' },
-  { title: 'International shipping', body: 'We ship worldwide on request. Message us with your location and we will quote shipping and delivery times.' },
-  { title: 'Exchanges', body: 'Wrong size? Message us within 7 days of delivery. Items must be unworn with tags attached.' },
+  { title: 'Online Checkout', body: 'Pay securely online in Nigerian Naira (NGN) via Paystack using Card, Bank Transfer, or USSD. Verified payments immediately generate your order number and downloadable A4 PDF receipt.' },
+  { title: 'Delivery within Nigeria', body: 'Oyo State: ₦1,500–₦4,000 depending on landmark distance (₦1,500 close Ibadan landmarks, ₦3,000 mid-distance, ₦4,000 far/outer towns). Lagos, Ogun & Osun: ₦4,500. Other states: ₦6,000. FREE shipping over ₦150,000.' },
+  { title: 'International shipping', body: 'We ship worldwide on request. Reach out via our WhatsApp or Snapchat concierge with your location and we will quote international shipping rates.' },
+  { title: 'Exchanges', body: 'Wrong size? Message us within 7 days of delivery with your order number. Items must be unworn with original tags attached.' },
 ];
 
 export default function Shipping() {
@@ -22,11 +22,11 @@ export default function Shipping() {
           </div>
         ))}
       </div>
-      <div className="mt-10 flex gap-3">
+      <div className="mt-10 flex flex-wrap gap-3">
         <Button onClick={openSizeGuide} variant="outline">Size guide</Button>
+        <Button to="/receipt" variant="outline">Find Order Receipt</Button>
         <Button to="/contact" variant="ghost">Contact us</Button>
       </div>
     </div>
   );
 }
-

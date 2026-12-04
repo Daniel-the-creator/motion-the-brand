@@ -37,7 +37,7 @@ export default function FloatingConcierge() {
   }, [open]);
 
   return (
-    <div ref={containerRef} className="fixed bottom-5 right-5 z-40">
+    <div ref={containerRef} className="print:hidden fixed bottom-5 right-5 z-40">
       <AnimatePresence>
         {open && (
           <motion.div

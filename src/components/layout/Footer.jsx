@@ -16,7 +16,10 @@ export default function Footer() {
           <div className="md:col-span-5">
             <img src={LOGO_SRC} alt={SITE.name} className="h-14 w-auto md:h-16" />
             <p className="display mt-6 text-3xl text-white/90 md:text-5xl">{SITE.tagline}</p>
-            <div className="mt-10 max-w-sm">
+            <p className="mt-4 max-w-md text-xs leading-relaxed text-muted">
+              MOTION — Built for those who refuse to be stagnant. Driven by purpose, powered by ambition, and always moving forward. Never stagnant. Always in motion.
+            </p>
+            <div className="mt-8 max-w-sm">
               <p className="eyebrow mb-2">Join the newsletter</p>
               <Newsletter />
             </div>
@@ -37,6 +40,7 @@ export default function Footer() {
               <ul className="space-y-3">
                 <li><button type="button" onClick={openSizeGuide} className={linkCls}>Size Guide</button></li>
                 <li><Link to="/shipping" className={linkCls}>Shipping Information</Link></li>
+                <li><Link to="/receipt" className={linkCls}>Order Receipt & Lookup</Link></li>
               </ul>
             </div>
             <div>

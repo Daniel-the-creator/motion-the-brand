@@ -15,7 +15,7 @@ export const SITE = {
   contact: {
     email: 'danielilesanmi04@gmail.com',
     phone: '0704 567 8882',
-    address: 'Lagos, Nigeria',
+    address: 'Oyo, Nigeria',
   },
 
   social: {

@@ -114,9 +114,11 @@ export default function Navbar() {
             </nav>
             <div className="space-y-2 text-xs uppercase tracking-[0.25em] text-muted">
               <p className="text-white">{SITE.tagline}</p>
-              <div className="flex gap-6 pt-3">
+              <div className="flex flex-wrap gap-6 pt-3">
+                <Link to="/receipt" className="hover:text-white">Order Receipt</Link>
                 <a href={SITE.social.instagram} target="_blank" rel="noopener noreferrer" className="hover:text-white">Instagram</a>
                 <a href={SITE.social.tiktok} target="_blank" rel="noopener noreferrer" className="hover:text-white">TikTok</a>
+                <a href={SITE.social.snapchat} target="_blank" rel="noopener noreferrer" className="hover:text-white">Snapchat</a>
               </div>
             </div>
           </motion.div>

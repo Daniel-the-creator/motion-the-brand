@@ -1,0 +1,428 @@
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import fs from 'node:fs';
+import http from 'node:http';
+import os from 'node:os';
+import path from 'node:path';
+
+const CHROME_PATH = 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe';
+const PREVIEW_PORT = 4179;
+const CDP_PORT = 9229;
+const BASE_URL = `http://127.0.0.1:${PREVIEW_PORT}`;
+const DIST_DIR = path.join(process.cwd(), 'dist');
+
+const MIME = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'application/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.svg': 'image/svg+xml',
+  '.json': 'application/json',
+  '.ico': 'image/x-icon',
+};
+
+function startStaticSpaServer() {
+  const server = http.createServer((req, res) => {
+    const cleanUrl = (req.url || '/').split('?')[0];
+    let filePath = path.join(DIST_DIR, cleanUrl === '/' ? 'index.html' : cleanUrl);
+    if (!fs.existsSync(filePath) || fs.statSync(filePath).isDirectory()) {
+      filePath = path.join(DIST_DIR, 'index.html');
+    }
+    const ext = path.extname(filePath).toLowerCase();
+    res.writeHead(200, { 'Content-Type': MIME[ext] || 'application/octet-stream' });
+    fs.createReadStream(filePath).pipe(res);
+  });
+  return new Promise((resolve) => server.listen(PREVIEW_PORT, '127.0.0.1', () => resolve(server)));
+}
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+async function waitForHttp(url, timeoutMs = 15000) {
+  const start = Date.now();
+  while (Date.now() - start < timeoutMs) {
+    try {
+      const res = await fetch(url);
+      if (res.ok || res.status < 500) return;
+    } catch { /* retry */ }
+    await sleep(250);
+  }
+  throw new Error(`Timed out waiting for ${url}`);
+}
+
+class CDPClient {
+  constructor(wsUrl) {
+    this.ws = new WebSocket(wsUrl);
+    this.nextId = 1;
+    this.pending = new Map();
+    this.eventHandlers = new Map();
+  }
+
+  async connect() {
+    await new Promise((resolve, reject) => {
+      this.ws.addEventListener('open', resolve, { once: true });
+      this.ws.addEventListener('error', reject, { once: true });
+    });
+    this.ws.addEventListener('message', (ev) => {
+      const msg = JSON.parse(String(ev.data));
+      if (msg.id && this.pending.has(msg.id)) {
+        const { resolve, reject } = this.pending.get(msg.id);
+        this.pending.delete(msg.id);
+        if (msg.error) reject(new Error(msg.error.message));
+        else resolve(msg.result);
+      } else if (msg.method && this.eventHandlers.has(msg.method)) {
+        for (const fn of this.eventHandlers.get(msg.method)) {
+          fn(msg.params);
+        }
+      }
+    });
+  }
+
+  send(method, params = {}) {
+    const id = this.nextId++;
+    return new Promise((resolve, reject) => {
+      this.pending.set(id, { resolve, reject });
+      this.ws.send(JSON.stringify({ id, method, params }));
+    });
+  }
+
+  on(method, fn) {
+    if (!this.eventHandlers.has(method)) this.eventHandlers.set(method, []);
+    this.eventHandlers.get(method).push(fn);
+  }
+
+  async evaluate(expression) {
+    const res = await this.send('Runtime.evaluate', {
+      expression,
+      awaitPromise: true,
+      returnByValue: true,
+    });
+    if (res.exceptionDetails) {
+      throw new Error(`Browser eval exception: ${res.exceptionDetails.text || JSON.stringify(res.exceptionDetails)}`);
+    }
+    return res.result?.value;
+  }
+
+  close() {
+    try { this.ws.close(); } catch { /* ignore */ }
+  }
+}
+
+async function runE2E() {
+  const userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'motion-cdp-'));
+  const server = await startStaticSpaServer();
+
+  let chromeProc = null;
+  let cdp = null;
+
+  try {
+    await waitForHttp(BASE_URL, 10000);
+
+    chromeProc = spawn(
+      CHROME_PATH,
+      [
+        '--headless=new',
+        '--disable-gpu',
+        `--remote-debugging-port=${CDP_PORT}`,
+        `--user-data-dir=${userDataDir}`,
+        '--no-first-run',
+        '--no-default-browser-check',
+        'about:blank',
+      ],
+      { stdio: 'ignore', windowsHide: true },
+    );
+
+    await waitForHttp(`http://127.0.0.1:${CDP_PORT}/json/list`, 15000);
+    const targets = await (await fetch(`http://127.0.0.1:${CDP_PORT}/json/list`)).json();
+    const pageTarget = targets.find((t) => t.type === 'page') || targets[0];
+    assert.ok(pageTarget?.webSocketDebuggerUrl, 'Chrome page target must expose WebSocket URL');
+
+    cdp = new CDPClient(pageTarget.webSocketDebuggerUrl);
+    await cdp.connect();
+    await cdp.send('Page.enable');
+    await cdp.send('Runtime.enable');
+    await cdp.send('Network.enable');
+
+    const consoleErrors = [];
+    const pageExceptions = [];
+    cdp.on('Runtime.consoleAPICalled', (p) => {
+      if (p.type === 'error') {
+        consoleErrors.push(p.args.map((a) => a.value || a.description).join(' '));
+      }
+    });
+    cdp.on('Runtime.exceptionThrown', (p) => {
+      pageExceptions.push(p.exceptionDetails?.text || 'Uncaught exception');
+    });
+
+    // Enable Fetch interception for Supabase REST + Edge Functions so E2E runs cleanly offline
+    await cdp.send('Fetch.enable', {
+      patterns: [
+        { urlPattern: '*supabase.co/functions/v1/*' },
+        { urlPattern: '*supabase.co/rest/v1/*' },
+      ],
+    });
+
+    const sampleReceipt = {
+      id: 'uuid-test-1',
+      order_number: 'ORD-0001',
+      customer_name: 'Chidi Okonkwo',
+      customer_email: 'chidi@example.com',
+      customer_phone: '08012345678',
+      delivery_address: '14 Admiralty Way, Lekki Phase 1',
+      delivery_city: 'Lekki',
+      delivery_state: 'Lagos',
+      delivery_instructions: 'Call gate',
+      subtotal: 30000,
+      delivery_fee: 3500,
+      discount: 0,
+      discount_code: null,
+      total_amount: 33500,
+      currency: 'NGN',
+      payment_reference: 'MTN-E2E-PAID-001',
+      paystack_transaction_id: '987654321',
+      payment_channel: 'card',
+      payment_authorization: { brand: 'visa', last4: '4081', bank: 'TEST BANK' },
+      payment_status: 'paid',
+      order_status: 'processing',
+      paid_at: '2026-12-04T00:00:00.000Z',
+      created_at: '2026-12-04T00:00:00.000Z',
+      items: [
+        {
+          id: 'item-1',
+          product_id: 'p-believe',
+          product_name: 'MOTION "For Those Who Believe" Tee',
+          product_slug: 'motion-for-those-who-believe-tee',
+          product_image: '/images/products/motion-believe-white.png',
+          selected_size: 'L',
+          selected_colour: 'White',
+          quantity: 2,
+          unit_price: 15000,
+          total_price: 30000,
+        },
+      ],
+    };
+
+    let initRequestCaptured = null;
+
+    cdp.on('Fetch.requestPaused', async (ev) => {
+      const url = ev.request.url;
+      let status = 200;
+      let payload = {};
+
+      if (ev.request.method === 'OPTIONS') {
+        const reqHeaders =
+          ev.request.headers['Access-Control-Request-Headers'] ||
+          ev.request.headers['access-control-request-headers'] ||
+          '*';
+        await cdp.send('Fetch.fulfillRequest', {
+          requestId: ev.requestId,
+          responseCode: 204,
+          responseHeaders: [
+            { name: 'Access-Control-Allow-Origin', value: '*' },
+            { name: 'Access-Control-Allow-Headers', value: reqHeaders },
+            { name: 'Access-Control-Allow-Methods', value: 'GET, POST, OPTIONS' },
+          ],
+          body: '',
+        });
+        return;
+      }
+
+      if (url.includes('/rest/v1/')) {
+        // Return empty arrays so fetchCatalog cleanly falls back to seedProducts/seedCategories/seedCollections
+        await cdp.send('Fetch.fulfillRequest', {
+          requestId: ev.requestId,
+          responseCode: 200,
+          responseHeaders: [
+            { name: 'Access-Control-Allow-Origin', value: '*' },
+            { name: 'Content-Type', value: 'application/json' },
+          ],
+          body: Buffer.from('[]').toString('base64'),
+        });
+        return;
+      }
+
+      if (url.endsWith('/initialize-payment')) {
+        initRequestCaptured = JSON.parse(ev.request.postData || '{}');
+        payload = {
+          authorization_url: `${BASE_URL}/payment/callback?order=ORD-0001&token=securetok123&reference=MTN-E2E-PAID-001`,
+          access_code: 'ac_test',
+          reference: 'MTN-E2E-PAID-001',
+          order_number: 'ORD-0001',
+          receipt_token: 'securetok123',
+          subtotal: 30000,
+          delivery_fee: 3500,
+          discount: 0,
+          total_amount: 33500,
+          currency: 'NGN',
+        };
+      } else if (url.endsWith('/verify-payment')) {
+        const body = JSON.parse(ev.request.postData || '{}');
+        if (body.reference === 'MTN-E2E-ABANDONED') {
+          payload = {
+            verified: false,
+            payment_status: 'abandoned',
+            order_status: 'pending_payment',
+            order_number: 'ORD-0002',
+            message: 'Payment checkout was closed or abandoned before completion.',
+            can_retry: true,
+          };
+        } else {
+          payload = {
+            verified: true,
+            payment_status: 'paid',
+            order_status: 'processing',
+            order_number: 'ORD-0001',
+            email_sent: false,
+            receipt: sampleReceipt,
+          };
+        }
+      } else if (url.endsWith('/get-receipt')) {
+        const body = JSON.parse(ev.request.postData || '{}');
+        if (body.token === 'securetok123' || body.email === 'chidi@example.com') {
+          payload = { receipt: sampleReceipt, receipt_token: 'securetok123' };
+        } else {
+          status = 403;
+          payload = { error: 'Order not found or invalid verification credentials.' };
+        }
+      }
+
+      await cdp.send('Fetch.fulfillRequest', {
+        requestId: ev.requestId,
+        responseCode: status,
+        responseHeaders: [
+          { name: 'Access-Control-Allow-Origin', value: '*' },
+          { name: 'Content-Type', value: 'application/json' },
+        ],
+        body: Buffer.from(JSON.stringify(payload)).toString('base64'),
+      });
+    });
+
+    const goto = async (route, waitText) => {
+      await cdp.send('Page.navigate', { url: `${BASE_URL}${route}` });
+      for (let i = 0; i < 45; i++) {
+        const ready = await cdp.evaluate(`document.body && document.body.innerText.toLowerCase().includes(${JSON.stringify(waitText.toLowerCase())})`);
+        if (ready) return;
+        await sleep(150);
+      }
+      const dump = await cdp.evaluate('document.body ? document.body.innerText.slice(0, 500) : ""');
+      throw new Error(`Timed out waiting for "${waitText}" on ${route}. Saw: ${dump}`);
+    };
+
+    // 1. Desktop responsiveness & homepage check
+    await cdp.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false });
+    await goto('/', 'BUILT TO');
+    const desktopOverflow = await cdp.evaluate('document.documentElement.scrollWidth <= window.innerWidth');
+    assert.equal(desktopOverflow, true, 'Desktop viewport should have no horizontal overflow');
+    console.log('✓ Desktop home rendered cleanly with zero horizontal overflow');
+
+    // 2. Mobile responsiveness check
+    await cdp.send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
+    await sleep(300);
+    const mobileOverflow = await cdp.evaluate('document.documentElement.scrollWidth <= window.innerWidth');
+    assert.equal(mobileOverflow, true, 'Mobile viewport (390px) should have no horizontal overflow');
+    console.log('✓ Mobile viewport (390px) rendered cleanly with zero horizontal overflow');
+
+    await cdp.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false });
+
+    // 3. Product selection -> Add to bag -> Cart persistence across refresh -> Quantity update
+    await goto('/product/motion-for-those-who-believe-tee', 'Add to bag');
+    await cdp.evaluate(`
+      Array.from(document.querySelectorAll('button')).find(b => b.textContent.trim() === 'L')?.click();
+    `);
+    await sleep(150);
+    await cdp.evaluate(`
+      Array.from(document.querySelectorAll('button')).find(b => b.textContent.toLowerCase().includes('add to bag'))?.click();
+    `);
+    await sleep(350);
+    const bagText1 = await cdp.evaluate('document.body.innerText.toLowerCase().includes("proceed to checkout")');
+    assert.equal(bagText1, true, 'Cart drawer should open with Proceed to Checkout CTA');
+
+    // Increase qty 1 -> 2 in cart drawer
+    await cdp.evaluate(`document.querySelector('aside[aria-label="Shopping bag"] button[aria-label="Increase quantity"]')?.click()`);
+    await sleep(200);
+    // Refresh and verify persistence in localStorage
+    await cdp.send('Page.reload');
+    await sleep(700);
+    const persistedCart = await cdp.evaluate('JSON.parse(localStorage.getItem("motion_cart_v1") || "[]")');
+    assert.equal(persistedCart.length, 1);
+    assert.equal(persistedCart[0].quantity, 2, 'Cart quantity 2 must persist across page reload');
+    console.log('✓ Shopping bag add, quantity update & refresh persistence verified');
+
+    // 4. Checkout page validation & submission
+    await goto('/checkout', 'Customer Information');
+    // Submit invalid empty form
+    await cdp.evaluate(`document.querySelector('form button[type="submit"]')?.click()`);
+    await sleep(200);
+    const valMsg = await cdp.evaluate('document.body.innerText.toLowerCase().includes("please enter your full name.")');
+    assert.equal(valMsg, true, 'Checkout form should validate required customer & delivery fields');
+    console.log('✓ Checkout form validation caught empty fields');
+
+    // Fill checkout form cleanly using React-compatible native value setter
+    await cdp.evaluate(`
+      (() => {
+        const setVal = (sel, val) => {
+          const el = document.querySelector(sel);
+          const proto = Object.getOwnPropertyDescriptor(window[el.tagName === 'TEXTAREA' ? 'HTMLTextAreaElement' : 'HTMLInputElement'].prototype, 'value');
+          proto.set.call(el, val);
+          el.dispatchEvent(new Event('input', { bubbles: true }));
+          el.dispatchEvent(new Event('change', { bubbles: true }));
+        };
+        setVal('#checkout-name', 'Chidi Okonkwo');
+        setVal('#checkout-email', 'chidi@example.com');
+        setVal('#checkout-phone', '08012345678');
+        setVal('#checkout-city', 'Lekki');
+        setVal('#checkout-address', '14 Admiralty Way, Lekki Phase 1');
+      })()
+    `);
+    await sleep(150);
+    await cdp.evaluate(`document.querySelector('form button[type="submit"]')?.click()`);
+    for (let i = 0; i < 40; i++) {
+      if (await cdp.evaluate('window.location.pathname.includes("/receipt/ORD-0001")')) break;
+      await sleep(150);
+    }
+    assert.ok(initRequestCaptured, 'initialize-payment Edge Function should be invoked');
+    assert.equal(initRequestCaptured.total_amount, undefined, 'Frontend must NOT send authoritative total_amount to server');
+    assert.equal(initRequestCaptured.items[0].quantity, 2);
+
+    const receiptReady = await cdp.evaluate('document.body.innerText.toLowerCase().includes("payment successful") && document.body.innerText.includes("MTN-E2E-PAID-001")');
+    assert.equal(receiptReady, true, 'Verified callback should land on receipt page with PAYMENT SUCCESSFUL');
+
+    // Verify cart was cleared after verified payment
+    const clearedCart = await cdp.evaluate('JSON.parse(localStorage.getItem("motion_cart_v1") || "[]")');
+    assert.equal(clearedCart.length, 0, 'Cart should clear after verified payment');
+    console.log('✓ Checkout -> Paystack init -> Verified callback -> Paid Receipt & Cart clear verified');
+
+    // 5. Abandoned / failed payment callback must NOT show PAID or receipt
+    await goto('/payment/callback?order=ORD-0002&token=securetok123&reference=MTN-E2E-ABANDONED', 'Payment Not Completed');
+    const showsPaid = await cdp.evaluate('document.body.innerText.toLowerCase().includes("payment successful")');
+    assert.equal(showsPaid, false, 'Abandoned payment must NEVER display PAYMENT SUCCESSFUL');
+    const showsRetry = await cdp.evaluate('document.body.innerText.toLowerCase().includes("retry payment now")');
+    assert.equal(showsRetry, true, 'Abandoned payment should offer Retry Payment Now');
+    console.log('✓ Failed/abandoned payment blocked from showing PAID receipt and offers retry');
+
+    // 6. Receipt access security with invalid token
+    await goto('/receipt/ORD-0001?token=WRONG-TOKEN', 'Order not found or invalid verification credentials');
+    const leaksCustomer = await cdp.evaluate('document.body.innerText.includes("14 Admiralty Way")');
+    assert.equal(leaksCustomer, false, 'Invalid receipt token must never expose delivery address or receipt');
+    console.log('✓ Receipt security blocks unauthorized token access');
+
+    // 7. Admin Orders dashboard access check (unauthenticated must show Admin Portal login, not orders)
+    await goto('/admin', 'Admin Portal');
+    console.log('✓ Unauthenticated /admin requires Admin Portal authentication');
+
+    assert.equal(pageExceptions.length, 0, `Uncaught page exceptions: ${pageExceptions.join('; ')}`);
+    assert.equal(consoleErrors.length, 0, `Browser console errors: ${consoleErrors.join('; ')}`);
+    console.log('✓ Zero console errors and zero uncaught page exceptions');
+  } finally {
+    cdp?.close();
+    try { chromeProc?.kill(); } catch { /* ignore */ }
+    try { server?.close(); } catch { /* ignore */ }
+    try { fs.rmSync(userDataDir, { recursive: true, force: true }); } catch { /* ignore */ }
+  }
+}
+
+runE2E().catch((err) => {
+  console.error('E2E FAILED:', err);
+  process.exit(1);
+});

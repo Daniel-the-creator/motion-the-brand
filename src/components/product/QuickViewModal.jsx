@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { AnimatePresence, motion } from 'framer-motion';
-import { ArrowUpRight, Clock, Flame, MessageCircle, Minus, Plus, Ruler, X } from 'lucide-react';
+import { ArrowUpRight, Clock, Flame, Lock, MessageCircle, Minus, Plus, Ruler, X } from 'lucide-react';
 import { useUI } from '../../context/UIContext';
 import { useCart } from '../../context/CartContext';
 import { formatPrice, getBookingState, resolveColorImage } from '../../utils/format';
@@ -10,8 +10,9 @@ import SafeImage from '../ui/SafeImage';
 import Button from '../ui/Button';
 
 export default function QuickViewModal() {
-  const { quickViewProduct: product, closeQuickView, openSizeGuide } = useUI();
+  const { quickViewProduct: product, closeQuickView, openSizeGuide, toast } = useUI();
   const { addItem } = useCart();
+  const navigate = useNavigate();
 
   const [activeImg, setActiveImg] = useState(0);
   const [size, setSize] = useState(null);
@@ -51,7 +52,18 @@ export default function QuickViewModal() {
       return;
     }
     addItem(product, { size, color, quantity });
+    toast(`${product.name} added to bag`);
     closeQuickView();
+  };
+
+  const handleBuyNow = () => {
+    if (sizeMissing || colorMissing) {
+      setShowErrors(true);
+      return;
+    }
+    addItem(product, { size, color, quantity }, { openDrawer: false });
+    closeQuickView();
+    navigate('/checkout');
   };
 
   const handleDirectWhatsApp = () => {
@@ -278,10 +290,19 @@ export default function QuickViewModal() {
                           : 'Add to Bag'}
                   </Button>
                   {!soldOut && (
-                    <Button variant="outline" onClick={handleDirectWhatsApp} className="w-full">
-                      <MessageCircle className="h-4 w-4" />{' '}
-                      {booking ? 'Book Slot on WhatsApp' : 'Instant Order on WhatsApp'}
-                    </Button>
+                    <>
+                      <Button variant="outline" onClick={handleBuyNow} className="w-full">
+                        <Lock className="h-3.5 w-3.5" /> Buy Now · Paystack Checkout
+                      </Button>
+                      <button
+                        type="button"
+                        onClick={handleDirectWhatsApp}
+                        className="flex w-full items-center justify-center gap-1.5 py-1.5 text-[0.65rem] uppercase tracking-[0.2em] text-muted transition hover:text-white"
+                      >
+                        <MessageCircle className="h-3.5 w-3.5" />
+                        {booking ? 'Or Book Slot on WhatsApp' : 'Or Instant Order on WhatsApp'}
+                      </button>
+                    </>
                   )}
                   <Link
                     to={`/product/${product.slug}`}

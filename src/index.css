@@ -90,3 +90,23 @@ select.field option { background: #111; }
 @media (prefers-reduced-motion: reduce) {
   * { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
 }
+
+@media print {
+  @page {
+    size: A4 portrait;
+    margin: 12mm;
+  }
+  body {
+    background: #ffffff !important;
+    color: #080808 !important;
+  }
+  header.fixed,
+  footer:not(.receipt-sheet footer),
+  .print\:hidden {
+    display: none !important;
+  }
+  .container-x {
+    padding: 0 !important;
+    max-width: 100% !important;
+  }
+}

@@ -30,12 +30,12 @@ const empty = {
   name: '',
   description: '',
   price: '',
-  categoryId: '',
+  categoryId: 'cat-tshirts',
   images: [],
-  sizes: [],
+  sizes: ['S', 'M', 'L', 'XL', 'XXL'],
   colors: [],
-  stock: 0,
-  isNew: false,
+  stock: 20,
+  isNew: true,
   collectionIds: [],
 };
 

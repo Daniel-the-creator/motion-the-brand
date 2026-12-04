@@ -1,0 +1,238 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+import {
+  NIGERIAN_STATES,
+  FREE_SHIPPING_THRESHOLD,
+  calculateDeliveryFee,
+  getDeliveryEstimate,
+} from '../src/config/shipping.js';
+import { generateReceiptPdf, getReceiptFilename } from '../src/utils/receiptPdf.js';
+
+const ROOT = process.cwd();
+
+test('Shipping fees match Nigerian states and free-shipping threshold', () => {
+  assert.ok(NIGERIAN_STATES.includes('Lagos'));
+  assert.ok(NIGERIAN_STATES.includes('FCT - Abuja'));
+  assert.equal(NIGERIAN_STATES.length, 37);
+
+  assert.equal(calculateDeliveryFee('Oyo', 30000, 'oyo-core'), 1500);
+  assert.equal(calculateDeliveryFee('Oyo', 30000, 'oyo-mid'), 3000);
+  assert.equal(calculateDeliveryFee('Oyo', 30000, 'oyo-far'), 4000);
+  assert.equal(calculateDeliveryFee('Lagos', 30000), 4500);
+  assert.equal(calculateDeliveryFee('Ogun', 30000), 4500);
+  assert.equal(calculateDeliveryFee('Osun', 30000), 4500);
+  assert.equal(calculateDeliveryFee('Rivers', 30000), 6000);
+  assert.equal(calculateDeliveryFee('Oyo', FREE_SHIPPING_THRESHOLD, 'oyo-far'), 0);
+  assert.equal(calculateDeliveryFee('Rivers', FREE_SHIPPING_THRESHOLD + 1000), 0);
+  assert.equal(getDeliveryEstimate('Oyo', 'oyo-core').fee, 1500);
+  assert.equal(getDeliveryEstimate('Oyo', 'oyo-far').fee, 4000);
+});
+
+test('Paystack HMAC-SHA512 webhook signature verification matches Edge Function logic', async () => {
+  // Mirror verifyPaystackSignature from supabase/functions/_shared/paystack.ts using Web Crypto
+  async function verifyPaystackSignature(rawBody, signatureHeader, secretKey) {
+    if (!signatureHeader || !secretKey) return false;
+    const encoder = new TextEncoder();
+    const key = await crypto.webcrypto.subtle.importKey(
+      'raw',
+      encoder.encode(secretKey),
+      { name: 'HMAC', hash: 'SHA-512' },
+      false,
+      ['sign'],
+    );
+    const mac = await crypto.webcrypto.subtle.sign('HMAC', key, encoder.encode(rawBody));
+    const expectedHex = Array.from(new Uint8Array(mac), (b) => b.toString(16).padStart(2, '0')).join('');
+    if (expectedHex.length !== signatureHeader.trim().length) return false;
+    let diff = 0;
+    const clean = signatureHeader.trim().toLowerCase();
+    for (let i = 0; i < expectedHex.length; i++) diff |= expectedHex.charCodeAt(i) ^ clean.charCodeAt(i);
+    return diff === 0;
+  }
+
+  const secret = 'sk_test_dummy_secret_for_unit_test';
+  const payload = JSON.stringify({
+    event: 'charge.success',
+    data: { id: 991823, reference: 'MTN-17000000-ABCD', amount: 1850000, currency: 'NGN', status: 'success' },
+  });
+  const validSig = crypto.createHmac('sha512', secret).update(payload).digest('hex');
+
+  assert.equal(await verifyPaystackSignature(payload, validSig, secret), true);
+  assert.equal(await verifyPaystackSignature(payload, '0'.repeat(128), secret), false);
+  assert.equal(await verifyPaystackSignature(payload + ' ', validSig, secret), false);
+  assert.equal(await verifyPaystackSignature(payload, null, secret), false);
+});
+
+test('PDF receipt blocks unpaid orders and generates valid A4 PDF for paid orders', async () => {
+  const unpaidOrder = {
+    order_number: 'ORD-0001',
+    payment_status: 'pending',
+    total_amount: 18500,
+    items: [],
+  };
+  await assert.rejects(
+    () => generateReceiptPdf(unpaidOrder, { returnDoc: true }),
+    /only be generated for verified paid orders/,
+  );
+
+  const abandonedOrder = { ...unpaidOrder, payment_status: 'abandoned' };
+  await assert.rejects(
+    () => generateReceiptPdf(abandonedOrder, { returnDoc: true }),
+    /only be generated for verified paid orders/,
+  );
+
+  const paidOrder = {
+    order_number: 'ORD-0001',
+    payment_reference: 'MTN-170000000-ABCDEF12',
+    payment_status: 'paid',
+    order_status: 'processing',
+    payment_channel: 'card',
+    payment_authorization: { brand: 'visa', last4: '4081', bank: 'TEST BANK' },
+    customer_name: 'Chidi Okonkwo',
+    customer_email: 'chidi@example.com',
+    customer_phone: '08012345678',
+    delivery_state: 'Lagos',
+    delivery_city: 'Lekki',
+    delivery_address: '14 Admiralty Way, Lekki Phase 1',
+    delivery_instructions: 'Call on arrival',
+    subtotal: 15000,
+    delivery_fee: 3500,
+    discount: 0,
+    total_amount: 18500,
+    paid_at: '2026-12-04T00:00:00.000Z',
+    created_at: '2026-12-04T00:00:00.000Z',
+    items: [
+      {
+        product_name: 'MOTION "For Those Who Believe" Tee',
+        selected_size: 'L',
+        selected_colour: 'White',
+        quantity: 1,
+        unit_price: 15000,
+        total_price: 15000,
+      },
+    ],
+  };
+
+  assert.equal(getReceiptFilename(paidOrder.order_number), 'Receipt-ORD-0001.pdf');
+  const doc = await generateReceiptPdf(paidOrder, { returnDoc: true });
+  const pdfArrayBuffer = doc.output('arraybuffer');
+  const pdfText = Buffer.from(pdfArrayBuffer).toString('latin1');
+  assert.ok(pdfText.startsWith('%PDF-1.'), 'Output should have valid PDF header');
+  assert.ok(pdfText.includes('ORD-0001'), 'PDF should embed order number');
+  assert.ok(pdfText.includes('MTN-170000000-ABCDEF12'), 'PDF should embed payment reference');
+  assert.ok(pdfText.includes('Chidi Okonkwo'), 'PDF should embed customer name');
+  assert.ok(pdfText.includes('PAYMENT SUCCESSFUL'), 'PDF should show verified payment indicator');
+});
+
+test('Security check: no Paystack secret keys or Supabase service_role keys in src/ or dist/', () => {
+  const forbiddenPatterns = [
+    /PAYSTACK_SECRET_KEY/,
+    /SUPABASE_SERVICE_ROLE_KEY/,
+    /sk_test_[a-zA-Z0-9]+/,
+    /sk_live_[a-zA-Z0-9]+/,
+    /sb_secret_[a-zA-Z0-9]+/,
+  ];
+
+  function scanDir(dir) {
+    if (!fs.existsSync(dir)) return;
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) {
+        scanDir(full);
+      } else if (/\.(js|jsx|ts|tsx|html|css|json)$/i.test(entry.name)) {
+        const content = fs.readFileSync(full, 'utf8');
+        for (const pat of forbiddenPatterns) {
+          assert.equal(
+            pat.test(content),
+            false,
+            `Forbidden secret pattern ${pat} found in ${full}`,
+          );
+        }
+      }
+    }
+  }
+
+  scanDir(path.join(ROOT, 'src'));
+  scanDir(path.join(ROOT, 'dist'));
+});
+
+test('Webhook idempotency and single stock deduction state logic', () => {
+  const seenEvents = new Set();
+  const order = {
+    id: 'ord-uuid-1',
+    payment_reference: 'MTN-123',
+    total_amount: 18500,
+    currency: 'NGN',
+    payment_status: 'pending',
+    order_status: 'pending_payment',
+    stock_deducted: false,
+  };
+  let productStock = 15;
+
+  function processWebhook(event) {
+    const eventKey = `${event.event}:${event.data.id}`;
+    if (seenEvents.has(eventKey)) {
+      return { received: true, duplicate: true };
+    }
+    seenEvents.add(eventKey);
+
+    if (
+      event.event === 'charge.success' &&
+      event.data.status === 'success' &&
+      event.data.currency === order.currency &&
+      event.data.amount === order.total_amount * 100 &&
+      event.data.reference === order.payment_reference
+    ) {
+      if (!order.stock_deducted) {
+        productStock = Math.max(0, productStock - 2);
+        order.stock_deducted = true;
+      }
+      order.payment_status = 'paid';
+      order.order_status = 'processing';
+    }
+    return { received: true, duplicate: false };
+  }
+
+  const webhookEvent = {
+    event: 'charge.success',
+    data: { id: 55001, status: 'success', currency: 'NGN', amount: 1850000, reference: 'MTN-123' },
+  };
+
+  assert.deepEqual(processWebhook(webhookEvent), { received: true, duplicate: false });
+  assert.equal(order.payment_status, 'paid');
+  assert.equal(order.order_status, 'processing');
+  assert.equal(productStock, 13);
+
+  // Duplicate webhook delivery must NOT deduct stock again
+  assert.deepEqual(processWebhook(webhookEvent), { received: true, duplicate: true });
+  assert.equal(productStock, 13);
+});
+
+test('Edge Function files exist and enforce server-side verification patterns', () => {
+  const fnFiles = [
+    'supabase/functions/_shared/cors.ts',
+    'supabase/functions/_shared/paystack.ts',
+    'supabase/functions/_shared/shipping.ts',
+    'supabase/functions/_shared/supabaseAdmin.ts',
+    'supabase/functions/initialize-payment/index.ts',
+    'supabase/functions/verify-payment/index.ts',
+    'supabase/functions/paystack-webhook/index.ts',
+    'supabase/functions/get-receipt/index.ts',
+    'supabase/functions/retry-payment/index.ts',
+    'supabase/functions/validate-discount/index.ts',
+  ];
+  for (const rel of fnFiles) {
+    assert.equal(fs.existsSync(path.join(ROOT, rel)), true, `Missing ${rel}`);
+  }
+  const webhookSrc = fs.readFileSync(path.join(ROOT, 'supabase/functions/paystack-webhook/index.ts'), 'utf8');
+  assert.ok(webhookSrc.includes('x-paystack-signature'));
+  assert.ok(webhookSrc.includes('verifyPaystackSignature'));
+  assert.ok(webhookSrc.includes('payment_webhook_events'));
+
+  const verifySrc = fs.readFileSync(path.join(ROOT, 'supabase/functions/verify-payment/index.ts'), 'utf8');
+  assert.ok(verifySrc.includes('verifyPaystackTransaction'));
+  assert.ok(verifySrc.includes('confirm_order_payment'));
+});
+

@@ -5,7 +5,7 @@
  * With VITE_SUPABASE_URL / VITE_SUPABASE_ANON_KEY set -> Supabase.
  * Without them -> local demo mode (seed data + localStorage), so the site runs out of the box.
  */
-import { supabase, isSupabaseConfigured, STORAGE_BUCKET } from '../lib/supabase';
+import { supabase, isSupabaseConfigured, STORAGE_BUCKET, SUPABASE_URL, SUPABASE_ANON_KEY } from '../lib/supabase';
 import { seedProducts, seedCategories, seedCollections, seedContent } from '../data/seed';
 import { SITE } from '../config/site';
 import { slugify, uid } from '../utils/format';
@@ -13,6 +13,7 @@ import { slugify, uid } from '../utils/format';
 const LOCAL_KEY = 'motion_store_db_v7';
 const AUTH_SESSION_KEY = 'motion_admin_session_v1';
 const AUTH_PWD_KEY = 'motion_admin_pwd_v1';
+const RECENT_RECEIPTS_KEY = 'motion_recent_receipts_v1';
 const authListeners = new Set();
 
 function notifyAuth(user) {
@@ -24,12 +25,22 @@ const productFromRow = (r) => ({
   id: r.id, name: r.name, slug: r.slug, description: r.description || '',
   price: Number(r.price), categoryId: r.category_id, images: r.images || [],
   sizes: r.sizes || [], colors: r.colors || [], stock: r.stock ?? 0,
-  isNew: !!r.is_new, collectionIds: r.collection_ids || [], createdAt: r.created_at,
+  isNew: !!r.is_new,
+  isBooking: !!r.is_booking,
+  bookingSlots: r.booking_slots ?? null,
+  bookingDeadline: r.booking_deadline || '',
+  bookingEndsAt: r.booking_ends_at || '',
+  collectionIds: r.collection_ids || [], createdAt: r.created_at,
 });
 const productToRow = (p) => ({
   id: p.id, name: p.name, slug: p.slug, description: p.description, price: p.price,
   category_id: p.categoryId || null, images: p.images, sizes: p.sizes, colors: p.colors,
-  stock: p.stock, is_new: p.isNew, collection_ids: p.collectionIds,
+  stock: p.stock, is_new: p.isNew,
+  is_booking: !!p.isBooking,
+  booking_slots: p.bookingSlots ?? null,
+  booking_deadline: p.bookingDeadline || null,
+  booking_ends_at: p.bookingEndsAt || null,
+  collection_ids: p.collectionIds,
 });
 const categoryFromRow = (r) => ({ id: r.id, name: r.name, slug: r.slug, sortOrder: r.sort_order ?? 0 });
 const categoryToRow = (c) => ({ id: c.id, name: c.name, slug: c.slug, sort_order: c.sortOrder ?? 0 });
@@ -351,5 +362,143 @@ export async function getCurrentUser() {
   } catch {
     return null;
   }
+}
+
+/* ---------- edge function helper (payments, verification & receipts) ---------- */
+async function callEdgeFunction(fnName, body) {
+  if (!SUPABASE_URL || !SUPABASE_ANON_KEY) {
+    throw new Error('Backend payment service is not configured.');
+  }
+  const res = await fetch(`${SUPABASE_URL.replace(/\/+$/, '')}/functions/v1/${fnName}`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      apikey: SUPABASE_ANON_KEY,
+      Authorization: `Bearer ${SUPABASE_ANON_KEY}`,
+    },
+    body: JSON.stringify(body || {}),
+  });
+
+  let payload = null;
+  try {
+    payload = await res.json();
+  } catch {
+    payload = null;
+  }
+
+  if (!res.ok) {
+    throw new Error(payload?.error || payload?.message || `Service request failed (${res.status}).`);
+  }
+  return payload;
+}
+
+export async function initializeOrderPayment({ customer, delivery, items, discountCode }) {
+  return callEdgeFunction('initialize-payment', {
+    customer,
+    delivery,
+    items: items.map((i) => ({
+      productId: i.productId,
+      size: i.size || null,
+      color: i.color || null,
+      quantity: i.quantity,
+    })),
+    discountCode: discountCode || undefined,
+    redirectOrigin: typeof window !== 'undefined' ? window.location.origin : undefined,
+  });
+}
+
+export async function verifyOrderPayment({ reference, token }) {
+  return callEdgeFunction('verify-payment', { reference, token });
+}
+
+export async function fetchOrderReceipt({ orderNumber, token, email }) {
+  return callEdgeFunction('get-receipt', { orderNumber, token, email });
+}
+
+export async function retryOrderPayment({ orderNumber, token, email }) {
+  return callEdgeFunction('retry-payment', {
+    orderNumber,
+    token,
+    email,
+    redirectOrigin: typeof window !== 'undefined' ? window.location.origin : undefined,
+  });
+}
+
+export async function validateDiscountCode(code, subtotal) {
+  return callEdgeFunction('validate-discount', { code, subtotal });
+}
+
+export function saveRecentReceiptRef({ orderNumber, token, reference }) {
+  if (!orderNumber || !token) return;
+  try {
+    const existing = getRecentReceiptRefs().filter((r) => r.orderNumber !== orderNumber);
+    const next = [{ orderNumber, token, reference: reference || '', savedAt: new Date().toISOString() }, ...existing].slice(0, 8);
+    localStorage.setItem(RECENT_RECEIPTS_KEY, JSON.stringify(next));
+  } catch { /* ignore storage restrictions */ }
+}
+
+export function getRecentReceiptRefs() {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(RECENT_RECEIPTS_KEY));
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+/* ---------- admin order management ---------- */
+export async function fetchAdminOrders({ paymentStatus = 'all', orderStatus = 'all', search = '' } = {}) {
+  if (!isSupabaseConfigured) {
+    throw new Error('Supabase is required to manage customer orders.');
+  }
+  const { data: sessionData } = await supabase.auth.getSession();
+  if (!sessionData?.session?.user) {
+    throw new Error('Please sign out and sign in with your Supabase Admin account to access customer orders.');
+  }
+
+  let query = supabase
+    .from('orders')
+    .select('*, order_items(*)')
+    .order('created_at', { ascending: false });
+
+  if (paymentStatus && paymentStatus !== 'all') {
+    query = query.eq('payment_status', paymentStatus);
+  }
+  if (orderStatus && orderStatus !== 'all') {
+    query = query.eq('order_status', orderStatus);
+  }
+
+  const { data, error } = await query;
+  if (error) {
+    throw new Error(error.message || 'Unable to load orders.');
+  }
+
+  const term = search.trim().toLowerCase();
+  if (!term) return data || [];
+
+  return (data || []).filter((o) =>
+    String(o.order_number || '').toLowerCase().includes(term) ||
+    String(o.customer_name || '').toLowerCase().includes(term) ||
+    String(o.customer_email || '').toLowerCase().includes(term) ||
+    String(o.payment_reference || '').toLowerCase().includes(term),
+  );
+}
+
+export async function updateAdminOrderStatus(orderId, orderStatus) {
+  if (!isSupabaseConfigured) {
+    throw new Error('Supabase is required to update orders.');
+  }
+  const { data: sessionData } = await supabase.auth.getSession();
+  if (!sessionData?.session?.user) {
+    throw new Error('Please sign in with your Supabase Admin account to update order fulfilment status.');
+  }
+  const { data, error } = await supabase
+    .from('orders')
+    .update({ order_status: orderStatus })
+    .eq('id', orderId)
+    .select('*, order_items(*)')
+    .single();
+  if (error) throw new Error(error.message);
+  return data;
 }
 

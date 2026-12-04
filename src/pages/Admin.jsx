@@ -12,8 +12,10 @@ import CategoriesTab from '../components/admin/CategoriesTab';
 import CollectionsTab from '../components/admin/CollectionsTab';
 import ContentTab from '../components/admin/ContentTab';
 import SubscribersTab from '../components/admin/SubscribersTab';
+import OrdersTab from '../components/admin/OrdersTab';
 
 const TABS = [
+  { id: 'orders', label: 'Orders', C: OrdersTab },
   { id: 'products', label: 'Products', C: ProductsTab },
   { id: 'categories', label: 'Categories', C: CategoriesTab },
   { id: 'collections', label: 'Collections', C: CollectionsTab },
@@ -145,7 +147,7 @@ export default function Admin() {
   const { user, isAdmin, loading, signOut, updatePassword } = useAuth();
   const { loading: catalogLoading, content } = useCatalog();
   const { notify } = useUI();
-  const [tab, setTab] = useState('products');
+  const [tab, setTab] = useState('orders');
   const [showPwdForm, setShowPwdForm] = useState(false);
   const [currentPwd, setCurrentPwd] = useState('');
   const [newPwd, setNewPwd] = useState('');

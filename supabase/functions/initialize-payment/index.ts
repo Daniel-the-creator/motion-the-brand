@@ -1,0 +1,273 @@
+import { corsHeaders, jsonResponse } from '../_shared/cors.ts';
+import { getSupabaseAdmin } from '../_shared/supabaseAdmin.ts';
+import { calculateDeliveryFee, getOyoZone, NIGERIAN_STATES } from '../_shared/shipping.ts';
+import {
+  generatePaymentReference,
+  generateReceiptToken,
+  initializePaystackTransaction,
+  resolveCallbackOrigin,
+  toKobo,
+} from '../_shared/paystack.ts';
+
+interface CartItemInput {
+  productId: string;
+  size?: string | null;
+  color?: string | null;
+  quantity: number;
+}
+
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/i;
+
+Deno.serve(async (req) => {
+  if (req.method === 'OPTIONS') {
+    return new Response('ok', { headers: corsHeaders });
+  }
+  if (req.method !== 'POST') {
+    return jsonResponse({ error: 'Method not allowed' }, 405);
+  }
+
+  try {
+    const body = await req.json();
+    const customer = body?.customer || {};
+    const delivery = body?.delivery || {};
+    const items = (Array.isArray(body?.items) ? body.items : []) as CartItemInput[];
+    const discountCode = String(body?.discountCode || '').trim().toUpperCase();
+
+    // 1. Validate customer & delivery info
+    const fullName = String(customer.fullName || '').trim();
+    const email = String(customer.email || '').trim().toLowerCase();
+    const phone = String(customer.phone || '').trim();
+    const state = String(delivery.state || '').trim();
+    const landmarkZone = String(delivery.landmarkZone || 'oyo-core').trim();
+    const city = String(delivery.city || '').trim();
+    const address = String(delivery.address || '').trim();
+    const rawInstructions = String(delivery.instructions || '').trim();
+    const isOyo = state.toLowerCase() === 'oyo';
+    const oyoZone = isOyo ? getOyoZone(landmarkZone) : null;
+    const instructions = oyoZone
+      ? `[${oyoZone.shortLabel}]${rawInstructions ? ` ${rawInstructions}` : ''}`
+      : rawInstructions;
+
+    if (fullName.length < 2) return jsonResponse({ error: 'Please enter your full name.' }, 400);
+    if (!EMAIL_RE.test(email)) return jsonResponse({ error: 'Please enter a valid email address.' }, 400);
+    if (phone.replace(/\D/g, '').length < 7) return jsonResponse({ error: 'Please enter a valid phone number.' }, 400);
+    if (!state || !NIGERIAN_STATES.some((s) => s.toLowerCase() === state.toLowerCase())) {
+      return jsonResponse({ error: 'Please select a valid delivery state.' }, 400);
+    }
+    if (city.length < 2) return jsonResponse({ error: 'Please enter your delivery city.' }, 400);
+    if (address.length < 5) return jsonResponse({ error: 'Please enter your full delivery address.' }, 400);
+    if (items.length === 0) return jsonResponse({ error: 'Your shopping bag is empty.' }, 400);
+
+    for (const item of items) {
+      if (!item?.productId || !Number.isInteger(Number(item.quantity)) || Number(item.quantity) < 1 || Number(item.quantity) > 50) {
+        return jsonResponse({ error: 'Invalid item quantity in bag.' }, 400);
+      }
+    }
+
+    const supabase = getSupabaseAdmin();
+    const productIds = [...new Set(items.map((i) => String(i.productId)))];
+    const { data: dbProducts, error: prodErr } = await supabase
+      .from('products')
+      .select('id, name, slug, price, images, sizes, colors, stock, is_booking, booking_ends_at')
+      .in('id', productIds);
+
+    if (prodErr) {
+      return jsonResponse({ error: 'Unable to load product inventory.' }, 500);
+    }
+
+    const productMap = new Map((dbProducts || []).map((p) => [p.id, p]));
+
+    // Check aggregated quantities per product against DB stock
+    const qtyByProduct = new Map<string, number>();
+    for (const item of items) {
+      const pid = String(item.productId);
+      qtyByProduct.set(pid, (qtyByProduct.get(pid) || 0) + Number(item.quantity));
+    }
+
+    for (const [pid, totalQty] of qtyByProduct.entries()) {
+      const product = productMap.get(pid);
+      if (!product) {
+        return jsonResponse({ error: 'One or more items in your bag are no longer available.' }, 400);
+      }
+      if (product.is_booking && product.booking_ends_at && Date.now() > new Date(product.booking_ends_at).getTime()) {
+        return jsonResponse({ error: `Booking window for "${product.name}" has closed.` }, 400);
+      }
+      if (Number(product.stock) < totalQty) {
+        return jsonResponse({
+          error: Number(product.stock) <= 0
+            ? `"${product.name}" is currently sold out.`
+            : `Only ${product.stock} left in stock for "${product.name}".`,
+        }, 400);
+      }
+    }
+
+    // 2. Build authoritative order items & server-side subtotal
+    let subtotal = 0;
+    const orderItemsPayload = items.map((item) => {
+      const product = productMap.get(String(item.productId))!;
+      const qty = Math.floor(Number(item.quantity));
+      const sizes = Array.isArray(product.sizes) ? product.sizes : [];
+      const colors = Array.isArray(product.colors) ? product.colors : [];
+
+      const selectedSize = item.size ? String(item.size).trim() : '';
+      const selectedColour = item.color ? String(item.color).trim() : '';
+
+      if (sizes.length > 0 && !sizes.includes(selectedSize)) {
+        throw new Error(`Please select a valid size for "${product.name}".`);
+      }
+      const colorObj = colors.find(
+        (c: { name?: string; image?: string }) =>
+          String(c?.name || '').toLowerCase() === selectedColour.toLowerCase(),
+      );
+      if (colors.length > 0 && !colorObj) {
+        throw new Error(`Please select a valid colour for "${product.name}".`);
+      }
+
+      const unitPrice = Number(product.price);
+      const totalPrice = unitPrice * qty;
+      subtotal += totalPrice;
+
+      const snapshotImage = colorObj?.image || (Array.isArray(product.images) ? product.images[0] : '') || '';
+
+      return {
+        product_id: product.id,
+        product_name: product.name,
+        product_slug: product.slug || '',
+        product_image: snapshotImage,
+        selected_size: selectedSize,
+        selected_colour: colorObj?.name || selectedColour,
+        quantity: qty,
+        unit_price: unitPrice,
+        total_price: totalPrice,
+      };
+    });
+
+    // 3. Server-side delivery fee & optional discount calculation
+    const deliveryFee = calculateDeliveryFee(state, subtotal, landmarkZone);
+    let discount = 0;
+    let appliedDiscountCode: string | null = null;
+
+    if (discountCode) {
+      const { data: promo } = await supabase
+        .from('discount_codes')
+        .select('*')
+        .eq('code', discountCode)
+        .eq('active', true)
+        .maybeSingle();
+
+      if (!promo) {
+        return jsonResponse({ error: `Promo code "${discountCode}" is invalid or inactive.` }, 400);
+      }
+      if (promo.expires_at && Date.now() > new Date(promo.expires_at).getTime()) {
+        return jsonResponse({ error: `Promo code "${discountCode}" has expired.` }, 400);
+      }
+      if (subtotal < Number(promo.min_subtotal || 0)) {
+        return jsonResponse({
+          error: `Promo code "${discountCode}" requires a minimum subtotal of ₦${Number(promo.min_subtotal).toLocaleString('en-NG')}.`,
+        }, 400);
+      }
+
+      discount =
+        promo.discount_type === 'percentage'
+          ? Math.round((subtotal * Number(promo.discount_value)) / 100)
+          : Math.round(Number(promo.discount_value));
+      discount = Math.min(discount, subtotal);
+      appliedDiscountCode = promo.code;
+    }
+
+    const totalAmount = Math.max(0, subtotal + deliveryFee - discount);
+    if (totalAmount < 100) {
+      return jsonResponse({ error: 'Order total must be at least ₦100 for online payment.' }, 400);
+    }
+
+    // 4. Create pending order + items
+    const paymentReference = generatePaymentReference();
+    const receiptToken = generateReceiptToken();
+    const canonicalState = NIGERIAN_STATES.find((s) => s.toLowerCase() === state.toLowerCase()) || state;
+
+    const { data: order, error: orderErr } = await supabase
+      .from('orders')
+      .insert({
+        receipt_token: receiptToken,
+        customer_name: fullName,
+        customer_email: email,
+        customer_phone: phone,
+        delivery_address: address,
+        delivery_city: city,
+        delivery_state: canonicalState,
+        delivery_instructions: instructions,
+        subtotal,
+        delivery_fee: deliveryFee,
+        discount,
+        discount_code: appliedDiscountCode,
+        total_amount: totalAmount,
+        currency: 'NGN',
+        payment_provider: 'paystack',
+        payment_reference: paymentReference,
+        payment_status: 'pending',
+        order_status: 'pending_payment',
+      })
+      .select()
+      .single();
+
+    if (orderErr || !order) {
+      return jsonResponse({ error: orderErr?.message || 'Could not create order record.' }, 500);
+    }
+
+    const { error: itemsErr } = await supabase
+      .from('order_items')
+      .insert(orderItemsPayload.map((it) => ({ ...it, order_id: order.id })));
+
+    if (itemsErr) {
+      await supabase.from('orders').delete().eq('id', order.id);
+      return jsonResponse({ error: 'Could not save order items.' }, 500);
+    }
+
+    // 5. Initialize Paystack Hosted Checkout
+    const origin = resolveCallbackOrigin(req, body?.redirectOrigin);
+    const callbackUrl = `${origin}/payment/callback?order=${encodeURIComponent(order.order_number)}&token=${encodeURIComponent(receiptToken)}`;
+
+    try {
+      const paystack = await initializePaystackTransaction({
+        email,
+        amount: toKobo(totalAmount),
+        currency: 'NGN',
+        reference: paymentReference,
+        callback_url: callbackUrl,
+        metadata: {
+          order_id: order.id,
+          order_number: order.order_number,
+          customer_name: fullName,
+          custom_fields: [
+            { display_name: 'Order Number', variable_name: 'order_number', value: order.order_number },
+            { display_name: 'Customer Name', variable_name: 'customer_name', value: fullName },
+          ],
+        },
+      });
+
+      return jsonResponse({
+        authorization_url: paystack.authorization_url,
+        access_code: paystack.access_code,
+        reference: paystack.reference,
+        order_number: order.order_number,
+        receipt_token: receiptToken,
+        subtotal,
+        delivery_fee: deliveryFee,
+        discount,
+        total_amount: totalAmount,
+        currency: 'NGN',
+      });
+    } catch (paystackErr) {
+      await supabase
+        .from('orders')
+        .update({ payment_status: 'failed', order_status: 'cancelled' })
+        .eq('id', order.id);
+      return jsonResponse(
+        { error: (paystackErr as Error).message || 'Payment gateway initialization failed.' },
+        502,
+      );
+    }
+  } catch (err) {
+    return jsonResponse({ error: (err as Error).message || 'Invalid checkout request.' }, 400);
+  }
+});
