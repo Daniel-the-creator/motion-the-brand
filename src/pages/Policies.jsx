@@ -11,7 +11,7 @@ const POLICY_SECTIONS = [
       'Order Processing: Verified orders placed via Paystack are processed and prepared for dispatch within 24 hours (Monday – Saturday).',
       'Oyo State Delivery (Ibadan & Environs): 2–3 working days. Delivery fees range from ₦1,500 (Central Ibadan) to ₦3,000 (Outer Ibadan) and ₦4,000 (Far landmarks & other Oyo State towns).',
       'South-West Delivery (Lagos, Ogun & Osun): 2–4 working days at a flat rate of ₦4,500.',
-      'Nationwide Delivery (Abuja & Other States): 3–7 working days at a flat rate of ₦6,000.',
+      'Nationwide Delivery (Abuja & Other States): 3–7 working days at a flat rate of ₦12,000.',
       'Free Shipping: Orders of ₦150,000 or more qualify automatically for free nationwide shipping within Nigeria.',
       'International Shipping: Worldwide delivery takes 7–14 working days; contact us for an exact courier quote prior to ordering.',
     ],
