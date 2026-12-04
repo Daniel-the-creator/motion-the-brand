@@ -28,5 +28,5 @@ export function calculateDeliveryFee(state: string, subtotal: number, landmarkZo
   }
   if (clean === 'oyo') return getOyoZone(landmarkZone).fee;
   if (clean === 'lagos' || clean === 'ogun' || clean === 'osun') return 4500;
-  return 6000;
+  return 12000;
 }

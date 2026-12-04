@@ -82,7 +82,7 @@ export function getDeliveryEstimate(state, landmarkZone = 'oyo-core') {
   if (normalized === 'lagos' || normalized === 'ogun' || normalized === 'osun') {
     return { fee: 4500, eta: '2–4 working days', zone: 'South-West Regional' };
   }
-  return { fee: 6000, eta: '3–7 working days', zone: 'Nationwide Dispatch' };
+  return { fee: 12000, eta: '3–7 working days', zone: 'Nationwide Dispatch' };
 }
 
 export function calculateDeliveryFee(state, subtotal = 0, landmarkZone = 'oyo-core') {
