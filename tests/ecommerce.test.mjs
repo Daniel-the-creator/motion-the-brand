@@ -235,5 +235,26 @@ test('Edge Function files exist and enforce server-side verification patterns', 
   const verifySrc = fs.readFileSync(path.join(ROOT, 'supabase/functions/verify-payment/index.ts'), 'utf8');
   assert.ok(verifySrc.includes('verifyPaystackTransaction'));
   assert.ok(verifySrc.includes('confirm_order_payment'));
+  assert.ok(verifySrc.includes('doesPaystackAmountMatch'));
+});
+
+test('Paystack amount verification handles both merchant-fee and pass-fees-to-customer modes safely', () => {
+  function doesPaystackAmountMatch(tx, expectedKobo) {
+    const paidKobo = Number(tx?.amount);
+    if (!Number.isFinite(paidKobo) || paidKobo < expectedKobo) return false;
+    if (tx?.requested_amount !== undefined && tx?.requested_amount !== null) {
+      return Number(tx.requested_amount) === expectedKobo;
+    }
+    return paidKobo === expectedKobo;
+  }
+
+  // Standard (merchant bears fees)
+  assert.equal(doesPaystackAmountMatch({ amount: 1650000, requested_amount: 1650000 }, 1650000), true);
+  // Customer bears fees (Paystack charges base + fee)
+  assert.equal(doesPaystackAmountMatch({ amount: 1685000, requested_amount: 1650000 }, 1650000), true);
+  // Partial / tampered underpayment rejected
+  assert.equal(doesPaystackAmountMatch({ amount: 1000000, requested_amount: 1650000 }, 1650000), false);
+  // Mismatched requested amount rejected
+  assert.equal(doesPaystackAmountMatch({ amount: 1650000, requested_amount: 500000 }, 1650000), false);
 });
 

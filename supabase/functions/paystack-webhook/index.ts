@@ -1,6 +1,7 @@
 import { jsonResponse } from '../_shared/cors.ts';
 import { getSupabaseAdmin } from '../_shared/supabaseAdmin.ts';
 import {
+  doesPaystackAmountMatch,
   getPaystackSecretKey,
   sanitizeAuthorization,
   toKobo,
@@ -70,7 +71,7 @@ Deno.serve(async (req) => {
 
       if (
         txStatus === 'success' &&
-        Number(tx.amount) === expectedKobo &&
+        doesPaystackAmountMatch(tx, expectedKobo) &&
         txCurrency === String(order.currency || 'NGN').toUpperCase() &&
         String(tx.reference || '') === String(order.payment_reference) &&
         (!metaOrderId || metaOrderId === String(order.id))

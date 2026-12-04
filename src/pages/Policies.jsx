@@ -32,7 +32,7 @@ const POLICY_SECTIONS = [
     eyebrow: '03 · Size & Quality Guarantee',
     title: 'Return & Exchange Policy',
     points: [
-      'Returns and size exchanges are accepted within 7 calendar days from the date of delivery.',
+      'Returns and size exchanges are not accepted within 7 calendar days from the date of delivery.Note that if it is a branded cloth, return based on size will not be accepted',
       'Returned items must be unworn, unwashed, free of stains/odour, with original tags and MOTION packaging intact.',
       'If you received a damaged, defective, or incorrect item/size due to our error, MOTION covers 100% of the return pickup and replacement shipping cost.',
       'For preference or size-change returns where the correct ordered item was delivered, the customer covers return courier costs within Oyo State or nationwide.',

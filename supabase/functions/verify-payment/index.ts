@@ -1,6 +1,7 @@
 import { corsHeaders, jsonResponse } from '../_shared/cors.ts';
 import { getSupabaseAdmin } from '../_shared/supabaseAdmin.ts';
 import {
+  doesPaystackAmountMatch,
   safeEqual,
   sanitizeAuthorization,
   sanitizeOrderForReceipt,
@@ -53,10 +54,9 @@ Deno.serve(async (req) => {
     const txStatus = String(tx.status || '').toLowerCase();
     const txCurrency = String(tx.currency || '').toUpperCase();
     const expectedKobo = toKobo(Number(order.total_amount));
-    const txAmountKobo = Number(tx.amount);
     const metaOrderId = tx.metadata?.order_id ? String(tx.metadata.order_id) : null;
 
-    const amountMatches = txAmountKobo === expectedKobo;
+    const amountMatches = doesPaystackAmountMatch(tx, expectedKobo);
     const currencyMatches = txCurrency === String(order.currency || 'NGN').toUpperCase();
     const referenceMatches = String(tx.reference || '') === String(order.payment_reference);
     const orderMatches = !metaOrderId || metaOrderId === String(order.id);

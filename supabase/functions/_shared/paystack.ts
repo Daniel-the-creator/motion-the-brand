@@ -26,6 +26,24 @@ export function toKobo(nairaAmount: number): number {
 }
 
 /**
+ * Validates Paystack verified amount while safely supporting both:
+ * - Standard mode (merchant pays fee): tx.amount === expectedKobo
+ * - Pass-fees-to-customer mode: tx.requested_amount === expectedKobo && tx.amount >= expectedKobo
+ * Rejects any underpayment / partial debit (< expectedKobo).
+ */
+export function doesPaystackAmountMatch(
+  tx: { amount?: unknown; requested_amount?: unknown },
+  expectedKobo: number,
+): boolean {
+  const paidKobo = Number(tx?.amount);
+  if (!Number.isFinite(paidKobo) || paidKobo < expectedKobo) return false;
+  if (tx?.requested_amount !== undefined && tx?.requested_amount !== null) {
+    return Number(tx.requested_amount) === expectedKobo;
+  }
+  return paidKobo === expectedKobo;
+}
+
+/**
  * Resolves a safe callback origin so both local dev (`http://localhost:*` / `127.0.0.1:*`)
  * and production (`SITE_URL` / `https://*.vercel.app`) return to the browser that started checkout.
  */
