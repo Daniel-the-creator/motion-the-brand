@@ -186,10 +186,16 @@ export default function Admin() {
     <div className="container-x pb-10 pt-28 md:pt-36">
       <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
         <div>
-          <div className="mb-2 flex items-center gap-3">
-            <span className="inline-flex items-center gap-1.5 border border-emerald-500/40 bg-emerald-500/10 px-2.5 py-1 text-[0.62rem] uppercase tracking-[0.24em] text-emerald-300">
-              <ShieldCheck className="h-3.5 w-3.5" /> Active Admin Session
-            </span>
+          <div className="mb-2 flex flex-wrap items-center gap-3">
+            {user?.id === 'admin-local' ? (
+              <span className="inline-flex items-center gap-1.5 border border-amber-500/40 bg-amber-500/10 px-2.5 py-1 text-[0.62rem] uppercase tracking-[0.24em] text-amber-300">
+                <ShieldAlert className="h-3.5 w-3.5" /> Offline Session (Sign in with Supabase password for Orders)
+              </span>
+            ) : (
+              <span className="inline-flex items-center gap-1.5 border border-emerald-500/40 bg-emerald-500/10 px-2.5 py-1 text-[0.62rem] uppercase tracking-[0.24em] text-emerald-300">
+                <ShieldCheck className="h-3.5 w-3.5" /> Active Admin Session
+              </span>
+            )}
             {user?.email && (
               <span className="text-xs text-muted">{user.email}</span>
             )}

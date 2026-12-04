@@ -222,6 +222,7 @@ test('Edge Function files exist and enforce server-side verification patterns', 
     'supabase/functions/get-receipt/index.ts',
     'supabase/functions/retry-payment/index.ts',
     'supabase/functions/validate-discount/index.ts',
+    'supabase/functions/admin-orders/index.ts',
   ];
   for (const rel of fnFiles) {
     assert.equal(fs.existsSync(path.join(ROOT, rel)), true, `Missing ${rel}`);

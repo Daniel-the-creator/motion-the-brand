@@ -11,7 +11,7 @@ import {
   X,
   XCircle,
 } from 'lucide-react';
-import { fetchAdminOrders, updateAdminOrderStatus } from '../../services/api';
+import { fetchAdminOrders, signOut, updateAdminOrderStatus } from '../../services/api';
 import { useUI } from '../../context/UIContext';
 import { formatPrice } from '../../utils/format';
 import { generateReceiptPdf } from '../../utils/receiptPdf';
@@ -220,11 +220,22 @@ export default function OrdersTab() {
       {loading ? (
         <Spinner label="Loading orders" />
       ) : error ? (
-        <div className="flex items-start gap-3 border border-red-500/40 bg-red-500/10 p-5 text-sm text-red-300">
-          <ShieldAlert className="mt-0.5 h-5 w-5 shrink-0" />
-          <div>
-            <p className="font-semibold uppercase tracking-wider">Order Access Restricted</p>
-            <p className="mt-1 text-xs leading-relaxed text-red-200/80">{error}</p>
+        <div className="flex flex-col gap-4 border border-red-500/40 bg-red-500/10 p-5 text-sm text-red-300 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-start gap-3">
+            <ShieldAlert className="mt-0.5 h-5 w-5 shrink-0" />
+            <div>
+              <p className="font-semibold uppercase tracking-wider">Order Access Restricted</p>
+              <p className="mt-1 text-xs leading-relaxed text-red-200/80">{error}</p>
+            </div>
+          </div>
+          <div className="flex shrink-0 gap-2">
+            <button
+              type="button"
+              onClick={async () => { await signOut(); window.location.reload(); }}
+              className="border border-white/40 bg-ink px-4 py-2 text-xs uppercase tracking-widest text-white hover:bg-white hover:text-ink"
+            >
+              Sign out & re-login
+            </button>
           </div>
         </div>
       ) : orders.length === 0 ? (

@@ -365,7 +365,7 @@ export async function getCurrentUser() {
 }
 
 /* ---------- edge function helper (payments, verification & receipts) ---------- */
-async function callEdgeFunction(fnName, body) {
+async function callEdgeFunction(fnName, body, accessToken = null) {
   if (!SUPABASE_URL || !SUPABASE_ANON_KEY) {
     throw new Error('Backend payment service is not configured.');
   }
@@ -374,7 +374,7 @@ async function callEdgeFunction(fnName, body) {
     headers: {
       'Content-Type': 'application/json',
       apikey: SUPABASE_ANON_KEY,
-      Authorization: `Bearer ${SUPABASE_ANON_KEY}`,
+      Authorization: `Bearer ${accessToken || SUPABASE_ANON_KEY}`,
     },
     body: JSON.stringify(body || {}),
   });
@@ -452,36 +452,18 @@ export async function fetchAdminOrders({ paymentStatus = 'all', orderStatus = 'a
     throw new Error('Supabase is required to manage customer orders.');
   }
   const { data: sessionData } = await supabase.auth.getSession();
-  if (!sessionData?.session?.user) {
-    throw new Error('Please sign out and sign in with your Supabase Admin account to access customer orders.');
+  const token = sessionData?.session?.access_token;
+  if (!token) {
+    throw new Error('You are currently in a local offline admin session. Sign out and sign back in with your Supabase Admin email & password to view live orders.');
   }
 
-  let query = supabase
-    .from('orders')
-    .select('*, order_items(*)')
-    .order('created_at', { ascending: false });
-
-  if (paymentStatus && paymentStatus !== 'all') {
-    query = query.eq('payment_status', paymentStatus);
-  }
-  if (orderStatus && orderStatus !== 'all') {
-    query = query.eq('order_status', orderStatus);
-  }
-
-  const { data, error } = await query;
-  if (error) {
-    throw new Error(error.message || 'Unable to load orders.');
-  }
-
-  const term = search.trim().toLowerCase();
-  if (!term) return data || [];
-
-  return (data || []).filter((o) =>
-    String(o.order_number || '').toLowerCase().includes(term) ||
-    String(o.customer_name || '').toLowerCase().includes(term) ||
-    String(o.customer_email || '').toLowerCase().includes(term) ||
-    String(o.payment_reference || '').toLowerCase().includes(term),
-  );
+  const res = await callEdgeFunction('admin-orders', {
+    action: 'list',
+    paymentStatus,
+    orderStatus,
+    search,
+  }, token);
+  return res.orders || [];
 }
 
 export async function updateAdminOrderStatus(orderId, orderStatus) {
@@ -489,16 +471,15 @@ export async function updateAdminOrderStatus(orderId, orderStatus) {
     throw new Error('Supabase is required to update orders.');
   }
   const { data: sessionData } = await supabase.auth.getSession();
-  if (!sessionData?.session?.user) {
-    throw new Error('Please sign in with your Supabase Admin account to update order fulfilment status.');
+  const token = sessionData?.session?.access_token;
+  if (!token) {
+    throw new Error('Please sign in with your Supabase Admin password to update order fulfilment status.');
   }
-  const { data, error } = await supabase
-    .from('orders')
-    .update({ order_status: orderStatus })
-    .eq('id', orderId)
-    .select('*, order_items(*)')
-    .single();
-  if (error) throw new Error(error.message);
-  return data;
+  const res = await callEdgeFunction('admin-orders', {
+    action: 'update_status',
+    orderId,
+    orderStatus,
+  }, token);
+  return res.order;
 }
 

@@ -54,7 +54,16 @@ create table if not exists admin_users (
 -- helper
 create or replace function is_admin() returns boolean
 language sql security definer set search_path = public stable as $$
-  select exists (select 1 from admin_users where user_id = auth.uid());
+  select (
+    exists (select 1 from admin_users where user_id = auth.uid())
+    or lower(coalesce(auth.jwt() ->> 'email', '')) in (
+      'danielilesanmi@gmail.com',
+      'danieililesanmi@gmail.com',
+      'danielilesanmi04@gmail.com',
+      'danieililesanmi04@gmail.com',
+      'admin@motion.com'
+    )
+  );
 $$;
 
 alter table categories enable row level security;

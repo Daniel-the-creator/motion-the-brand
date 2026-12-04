@@ -349,8 +349,14 @@ async function runE2E() {
     assert.equal(persistedCart[0].quantity, 2, 'Cart quantity 2 must persist across page reload');
     console.log('✓ Shopping bag add, quantity update & refresh persistence verified');
 
-    // 4. Checkout page validation & submission
+    // 4. Checkout page validation & submission (including mobile 390px responsiveness check)
+    await cdp.send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
     await goto('/checkout', 'Customer Information');
+    const mobileCheckoutOverflow = await cdp.evaluate('document.documentElement.scrollWidth <= window.innerWidth');
+    assert.equal(mobileCheckoutOverflow, true, 'Mobile checkout (390px) must have zero horizontal overflow');
+    console.log('✓ Mobile checkout (390px) rendered cleanly with zero horizontal overflow');
+    await cdp.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false });
+    await sleep(150);
     // Submit invalid empty form
     await cdp.evaluate(`document.querySelector('form button[type="submit"]')?.click()`);
     await sleep(200);

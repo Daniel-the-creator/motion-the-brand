@@ -203,3 +203,30 @@ create policy "admin manage discounts" on discount_codes for all using (is_admin
 -- Ensure service_role always has full privileges for Edge Functions
 grant all on table orders, order_items, payment_webhook_events, discount_codes to service_role;
 grant usage, select on sequence order_number_seq to service_role;
+
+-- Update is_admin() so verified Supabase Auth admin emails OR admin_users rows satisfy RLS
+create or replace function is_admin() returns boolean
+language sql security definer set search_path = public stable as $$
+  select (
+    exists (select 1 from admin_users where user_id = auth.uid())
+    or lower(coalesce(auth.jwt() ->> 'email', '')) in (
+      'danielilesanmi@gmail.com',
+      'danieililesanmi@gmail.com',
+      'danielilesanmi04@gmail.com',
+      'danieililesanmi04@gmail.com',
+      'admin@motion.com'
+    )
+  );
+$$;
+
+-- Also sync existing matching Supabase Auth users into admin_users
+insert into admin_users (user_id)
+select id from auth.users
+where lower(email) in (
+  'danielilesanmi@gmail.com',
+  'danieililesanmi@gmail.com',
+  'danielilesanmi04@gmail.com',
+  'danieililesanmi04@gmail.com',
+  'admin@motion.com'
+)
+on conflict do nothing;
