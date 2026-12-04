@@ -274,7 +274,7 @@ export async function generateReceiptPdf(receipt, { returnDoc = false } = {}) {
   doc.setFontSize(8);
   doc.setTextColor(120, 120, 120);
   doc.text(
-    'MOTION — BUILT TO MOVE · Verified Digital Receipt · Oyo, Nigeria · WhatsApp: 0704 567 8882',
+    'MOTION — BUILT TO MOVE · Verified Digital Receipt · Ibadan, Oyo State, Nigeria · +234 704 567 8882',
     pageWidth / 2,
     pageHeight - 17,
     { align: 'center' },

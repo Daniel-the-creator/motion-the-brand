@@ -19,6 +19,21 @@ export default function Footer() {
             <p className="mt-4 max-w-md text-xs leading-relaxed text-muted">
               MOTION — Built for those who refuse to be stagnant. Driven by purpose, powered by ambition, and always moving forward. Never stagnant. Always in motion.
             </p>
+            <div className="mt-6 space-y-1 text-xs text-muted">
+              <p><strong className="text-white">Address:</strong> {SITE.contact.address}</p>
+              <p>
+                <strong className="text-white">Phone:</strong>{' '}
+                <a href={`tel:${SITE.contact.phone.replace(/\s/g, '')}`} className="hover:text-white">
+                  {SITE.contact.phone}
+                </a>
+              </p>
+              <p>
+                <strong className="text-white">Email:</strong>{' '}
+                <a href={`mailto:${SITE.contact.email}`} className="hover:text-white">
+                  {SITE.contact.email}
+                </a>
+              </p>
+            </div>
             <div className="mt-8 max-w-sm">
               <p className="eyebrow mb-2">Join the newsletter</p>
               <Newsletter />
@@ -36,10 +51,12 @@ export default function Footer() {
               </ul>
             </div>
             <div>
-              <p className="eyebrow mb-5">Help</p>
+              <p className="eyebrow mb-5">Policies & Help</p>
               <ul className="space-y-3">
+                <li><Link to="/shipping" className={linkCls}>Shipping & Delivery</Link></li>
+                <li><Link to="/policies#returns" className={linkCls}>Returns & Exchanges</Link></li>
+                <li><Link to="/policies#refunds" className={linkCls}>Cancellation & Refunds</Link></li>
                 <li><button type="button" onClick={openSizeGuide} className={linkCls}>Size Guide</button></li>
-                <li><Link to="/shipping" className={linkCls}>Shipping Information</Link></li>
                 <li><Link to="/receipt" className={linkCls}>Order Receipt & Lookup</Link></li>
               </ul>
             </div>
@@ -56,11 +73,10 @@ export default function Footer() {
         </div>
 
         <div className="mt-16 flex flex-col gap-3 border-t border-line pt-6 text-xs text-muted sm:flex-row sm:justify-between">
-          <p>© {new Date().getFullYear()} {SITE.name}. All rights reserved.</p>
+          <p>© {new Date().getFullYear()} {SITE.name}. All rights reserved. · {SITE.contact.address} · {SITE.contact.phone}</p>
           <Link to="/admin" className="hover:text-white">Admin</Link>
         </div>
       </div>
     </footer>
   );
 }
-

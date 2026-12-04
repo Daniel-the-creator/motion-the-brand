@@ -14,8 +14,9 @@ export const SITE = {
 
   contact: {
     email: 'danielilesanmi04@gmail.com',
-    phone: '0704 567 8882',
-    address: 'Oyo, Nigeria',
+    phone: '+234 704 567 8882',
+    phoneDisplay: '0704 567 8882',
+    address: 'Ibadan, Oyo State, Nigeria',
   },
 
   social: {

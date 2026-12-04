@@ -248,8 +248,14 @@ export default function ProductCard({ product, index = 0 }) {
               })}
             </div>
           )}
-          {product.sizes.length > 0 && (
-            <p className="hidden text-[0.62rem] tracking-[0.15em] text-muted sm:block">{product.sizes.join(' · ')}</p>
+          {product.sizes.length > 0 ? (
+            <p className="hidden text-[0.62rem] tracking-[0.15em] text-muted sm:block">
+              {soldOut ? 'Out of stock' : `${product.sizes.join(' · ')} · In stock`}
+            </p>
+          ) : (
+            <p className="hidden text-[0.62rem] tracking-[0.15em] text-muted sm:block">
+              {soldOut ? 'Out of stock' : 'In stock'}
+            </p>
           )}
         </div>
       </div>

@@ -9,6 +9,7 @@ import CollectionDetail from './pages/CollectionDetail';
 import About from './pages/About';
 import Contact from './pages/Contact';
 import Shipping from './pages/Shipping';
+import Policies from './pages/Policies';
 import Checkout from './pages/Checkout';
 import PaymentCallback from './pages/PaymentCallback';
 import Receipt from './pages/Receipt';
@@ -30,6 +31,9 @@ export default function App() {
         <Route path="/about" element={<About />} />
         <Route path="/contact" element={<Contact />} />
         <Route path="/shipping" element={<Shipping />} />
+        <Route path="/policies" element={<Policies />} />
+        <Route path="/refund-policy" element={<Policies />} />
+        <Route path="/returns" element={<Policies />} />
         <Route path="/checkout" element={<Checkout />} />
         <Route path="/payment/callback" element={<PaymentCallback />} />
         <Route path="/checkout/verify" element={<PaymentCallback />} />
