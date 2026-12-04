@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { usePageReturn } from '../utils/usePageReturn';
 import { Link } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import {
@@ -104,6 +105,16 @@ export default function Checkout() {
     }
   }, [items.length, appliedPromo]);
 
+  const redirectedRef = useRef(false);
+  const resetSubmittingState = useCallback(() => {
+    if (redirectedRef.current) {
+      redirectedRef.current = false;
+      lockRef.current = false;
+      setSubmitting(false);
+    }
+  }, []);
+  usePageReturn(resetSubmittingState);
+
   const validateForm = () => {
     const errs = {};
     if (customer.fullName.trim().length < 2) errs.fullName = 'Please enter your full name.';
@@ -177,6 +188,7 @@ export default function Checkout() {
       });
 
       // Redirect customer to Paystack Hosted Checkout
+      redirectedRef.current = true;
       window.location.href = result.authorization_url;
     } catch (err) {
       setSubmitError(err.message || 'Unable to initialize payment. Please try again.');

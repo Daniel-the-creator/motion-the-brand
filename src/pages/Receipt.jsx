@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { usePageReturn } from '../utils/usePageReturn';
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import {
   AlertCircle,
@@ -60,6 +61,15 @@ export default function Receipt() {
   const [error, setError] = useState('');
   const [pdfBusy, setPdfBusy] = useState(false);
   const [retrying, setRetrying] = useState(false);
+  const redirectedRef = useRef(false);
+  usePageReturn(
+    useCallback(() => {
+      if (redirectedRef.current) {
+        redirectedRef.current = false;
+        setRetrying(false);
+      }
+    }, []),
+  );
 
   // Manual lookup state (Order Number + Email)
   const [lookupOrder, setLookupOrder] = useState(paramOrder || '');
@@ -171,6 +181,7 @@ export default function Receipt() {
         token: res.receipt_token,
         reference: res.reference,
       });
+      redirectedRef.current = true;
       window.location.href = res.authorization_url;
     } catch (err) {
       toast(err.message || 'Could not retry payment', 'error');

@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { usePageReturn } from '../utils/usePageReturn';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { AlertTriangle, CheckCircle2, Clock, Loader2, RefreshCw, ShieldAlert } from 'lucide-react';
 import { useCart } from '../context/CartContext';
@@ -29,6 +30,15 @@ export default function PaymentCallback() {
     canRetry: false,
   });
   const [retrying, setRetrying] = useState(false);
+  const redirectedRef = useRef(false);
+  usePageReturn(
+    useCallback(() => {
+      if (redirectedRef.current) {
+        redirectedRef.current = false;
+        setRetrying(false);
+      }
+    }, []),
+  );
 
   const runVerification = useCallback(async () => {
     if (!reference) {
@@ -102,6 +112,7 @@ export default function PaymentCallback() {
     try {
       const res = await retryOrderPayment({ orderNumber: targetOrder, token });
       saveRecentReceiptRef({ orderNumber: res.order_number, token: res.receipt_token, reference: res.reference });
+      redirectedRef.current = true;
       window.location.href = res.authorization_url;
     } catch (err) {
       toast(err.message || 'Could not restart payment', 'error');
