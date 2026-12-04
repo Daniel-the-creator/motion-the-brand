@@ -25,10 +25,13 @@ test('Shipping fees match Nigerian states and free-shipping threshold', () => {
   assert.equal(calculateDeliveryFee('Ogun', 30000), 4500);
   assert.equal(calculateDeliveryFee('Osun', 30000), 4500);
   assert.equal(calculateDeliveryFee('Rivers', 30000), 12000);
+  assert.equal(calculateDeliveryFee('Oyo', 30000, 'oyo-core', 'pickup'), 0);
+  assert.equal(calculateDeliveryFee('Rivers', 30000, 'oyo-core', 'pickup'), 0);
   assert.equal(calculateDeliveryFee('Oyo', FREE_SHIPPING_THRESHOLD, 'oyo-far'), 0);
   assert.equal(calculateDeliveryFee('Rivers', FREE_SHIPPING_THRESHOLD + 1000), 0);
   assert.equal(getDeliveryEstimate('Oyo', 'oyo-core').fee, 1500);
   assert.equal(getDeliveryEstimate('Oyo', 'oyo-far').fee, 4000);
+  assert.equal(getDeliveryEstimate('Oyo', 'oyo-core', 'pickup').fee, 0);
 });
 
 test('Paystack HMAC-SHA512 webhook signature verification matches Edge Function logic', async () => {

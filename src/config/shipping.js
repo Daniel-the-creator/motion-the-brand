@@ -72,7 +72,14 @@ export function getOyoZone(zoneId) {
   return OYO_LANDMARK_ZONES.find((z) => z.id === zoneId) || OYO_LANDMARK_ZONES[0];
 }
 
-export function getDeliveryEstimate(state, landmarkZone = 'oyo-core') {
+export function getDeliveryEstimate(state, landmarkZone = 'oyo-core', fulfillmentMethod = 'delivery') {
+  if (fulfillmentMethod === 'pickup') {
+    return {
+      fee: 0,
+      eta: 'Ready within 2 days',
+      zone: 'Studio Pickup — kuola, Ibadan, Oyo State',
+    };
+  }
   const normalized = String(state || '').trim().toLowerCase();
   if (!normalized) return { fee: 0, eta: 'Select a state to calculate', zone: '' };
   if (normalized === 'oyo') {
@@ -85,8 +92,14 @@ export function getDeliveryEstimate(state, landmarkZone = 'oyo-core') {
   return { fee: 12000, eta: '3–7 working days', zone: 'Nationwide Dispatch' };
 }
 
-export function calculateDeliveryFee(state, subtotal = 0, landmarkZone = 'oyo-core') {
+export function calculateDeliveryFee(
+  state,
+  subtotal = 0,
+  landmarkZone = 'oyo-core',
+  fulfillmentMethod = 'delivery',
+) {
+  if (fulfillmentMethod === 'pickup') return 0;
   if (!state) return 0;
   if (Number(subtotal) >= FREE_SHIPPING_THRESHOLD) return 0;
-  return getDeliveryEstimate(state, landmarkZone).fee;
+  return getDeliveryEstimate(state, landmarkZone, fulfillmentMethod).fee;
 }

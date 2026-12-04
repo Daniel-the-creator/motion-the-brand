@@ -8,12 +8,12 @@ const SECTIONS = [
     body: 'All listed ready-to-wear pieces are currently in stock and ship within 24 hours of payment confirmation (excluding items explicitly tagged Pre-Order Booking or Sold Out). Pay securely in NGN via Paystack (Card, Bank Transfer, or USSD) to receive an instant order number and downloadable A4 PDF receipt.',
   },
   {
-    title: 'Delivery Timelines & Fees',
-    body: 'Oyo State (Ibadan & Environs): 2–3 working days (₦1,500–₦4,000 depending on landmark distance). Lagos, Ogun & Osun: 2–4 working days (₦4,500). Other Nigerian states & FCT Abuja: 3–7 working days (₦6,000). FREE nationwide shipping on orders of ₦150,000+. International courier delivery: 7–14 working days on quote.',
+    title: 'Delivery Timelines & Studio Pickup',
+    body: 'Studio Pickup (Ibadan, Oyo State): FREE (₦0, ready within 24 hours). Oyo State delivery: 2–3 working days (₦1,500–₦4,000 depending on landmark distance). Lagos, Ogun & Osun: 2–4 working days (₦4,500). Other Nigerian states & FCT Abuja: 3–7 working days (₦12,000). FREE nationwide shipping on orders of ₦150,000+. International courier: 7–14 working days on quote.',
   },
   {
     title: 'Return & Exchange Policy',
-    body: 'Returns and size exchanges are accepted within 7 calendar days of delivery. Items must be unworn, unwashed, and include original MOTION tags and packaging. Damaged or incorrect items sent by us are replaced or picked up at zero cost to you.',
+    body: 'Returns and size exchanges are accepted within 7 calendar days of delivery, return or exchanges based on size on branded clothes are not accepted. Items must be unworn, unwashed, and include original MOTION tags and packaging. Damaged or incorrect items sent by us are replaced or picked up at zero cost to you.',
   },
   {
     title: 'Cancellation & Refund Policy',

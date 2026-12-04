@@ -357,6 +357,24 @@ async function runE2E() {
     console.log('✓ Mobile checkout (390px) rendered cleanly with zero horizontal overflow');
     await cdp.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false });
     await sleep(150);
+
+    // Toggle Pick Up at Studio and confirm fee switches to FREE and address field hides
+    await cdp.evaluate(`
+      Array.from(document.querySelectorAll('button')).find(b => b.textContent.includes('Pick Up at Studio'))?.click()
+    `);
+    await sleep(150);
+    const pickupActive = await cdp.evaluate(`
+      document.body.innerText.includes('Studio Pickup (Ibadan)') &&
+      document.body.innerText.includes('FREE') &&
+      !document.querySelector('#checkout-address')
+    `);
+    assert.equal(pickupActive, true, 'Selecting Pick Up at Studio should show Studio Pickup (Ibadan) FREE and hide street address input');
+    await cdp.evaluate(`
+      Array.from(document.querySelectorAll('button')).find(b => b.textContent.includes('Doorstep Delivery'))?.click()
+    `);
+    await sleep(150);
+    console.log('✓ Pick Up at Studio toggle updates delivery fee to FREE and hides address fields');
+
     // Submit invalid empty form
     await cdp.evaluate(`document.querySelector('form button[type="submit"]')?.click()`);
     await sleep(200);

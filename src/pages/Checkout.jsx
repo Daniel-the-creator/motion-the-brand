@@ -9,10 +9,12 @@ import {
   CreditCard,
   Loader2,
   Lock,
+  MapPin,
   ShieldCheck,
   Tag,
   Truck,
 } from 'lucide-react';
+import { SITE } from '../config/site';
 import { useCart } from '../context/CartContext';
 import { useCatalog } from '../context/CatalogContext';
 import { useUI } from '../context/UIContext';
@@ -47,6 +49,7 @@ export default function Checkout() {
     phone: '',
   });
   const [delivery, setDelivery] = useState({
+    fulfillmentMethod: 'delivery',
     state: 'Oyo',
     landmarkZone: 'oyo-core',
     city: '',
@@ -88,12 +91,12 @@ export default function Checkout() {
   );
 
   const deliveryEstimate = useMemo(
-    () => getDeliveryEstimate(delivery.state, delivery.landmarkZone),
-    [delivery.state, delivery.landmarkZone],
+    () => getDeliveryEstimate(delivery.state, delivery.landmarkZone, delivery.fulfillmentMethod),
+    [delivery.state, delivery.landmarkZone, delivery.fulfillmentMethod],
   );
   const deliveryFee = useMemo(
-    () => calculateDeliveryFee(delivery.state, effectiveSubtotal, delivery.landmarkZone),
-    [delivery.state, effectiveSubtotal, delivery.landmarkZone],
+    () => calculateDeliveryFee(delivery.state, effectiveSubtotal, delivery.landmarkZone, delivery.fulfillmentMethod),
+    [delivery.state, effectiveSubtotal, delivery.landmarkZone, delivery.fulfillmentMethod],
   );
   const discountAmount = appliedPromo ? Number(appliedPromo.discount_amount || 0) : 0;
   const finalTotal = Math.max(0, effectiveSubtotal + deliveryFee - discountAmount);
@@ -120,9 +123,11 @@ export default function Checkout() {
     if (customer.fullName.trim().length < 2) errs.fullName = 'Please enter your full name.';
     if (!EMAIL_RE.test(customer.email.trim())) errs.email = 'Please enter a valid email address.';
     if (customer.phone.replace(/\D/g, '').length < 7) errs.phone = 'Enter a valid phone number (e.g. 08012345678).';
-    if (!delivery.state) errs.state = 'Select your delivery state.';
-    if (delivery.city.trim().length < 2) errs.city = 'Enter your city or LGA.';
-    if (delivery.address.trim().length < 5) errs.address = 'Enter your full street delivery address.';
+    if (delivery.fulfillmentMethod === 'delivery') {
+      if (!delivery.state) errs.state = 'Select your delivery state.';
+      if (delivery.city.trim().length < 2) errs.city = 'Enter your city or LGA.';
+      if (delivery.address.trim().length < 5) errs.address = 'Enter your full street delivery address.';
+    }
 
     const incomplete = items.find((i) => (i.sizes?.length && !i.size) || (i.colors?.length && !i.color));
     if (incomplete) {
@@ -171,10 +176,11 @@ export default function Checkout() {
           phone: customer.phone.trim(),
         },
         delivery: {
-          state: delivery.state,
-          landmarkZone: delivery.state === 'Oyo' ? delivery.landmarkZone : undefined,
-          city: delivery.city.trim(),
-          address: delivery.address.trim(),
+          fulfillmentMethod: delivery.fulfillmentMethod,
+          state: delivery.fulfillmentMethod === 'pickup' ? 'Oyo' : delivery.state,
+          landmarkZone: delivery.fulfillmentMethod === 'delivery' && delivery.state === 'Oyo' ? delivery.landmarkZone : undefined,
+          city: delivery.fulfillmentMethod === 'pickup' ? 'Studio Pickup (Ibadan)' : delivery.city.trim(),
+          address: delivery.fulfillmentMethod === 'pickup' ? 'MOTION Studio Pickup — Ibadan, Oyo State' : delivery.address.trim(),
           instructions: delivery.instructions.trim(),
         },
         items,
@@ -333,139 +339,217 @@ export default function Checkout() {
             </div>
           </section>
 
-          {/* Delivery Details */}
+          {/* Delivery Details or Studio Pickup */}
           <section className="border border-line bg-surface p-6 md:p-8">
             <div className="mb-6 flex items-center justify-between border-b border-line pb-4">
               <div>
                 <p className="eyebrow">Step 02</p>
-                <h2 className="display mt-1 text-2xl md:text-3xl">Delivery Information</h2>
+                <h2 className="display mt-1 text-2xl md:text-3xl">Delivery or Studio Pickup</h2>
               </div>
-              <Truck className="h-5 w-5 text-muted" />
-            </div>
-
-            <div className="grid gap-5 sm:grid-cols-2">
-              <div>
-                <label htmlFor="checkout-state" className="mb-1.5 block text-[0.65rem] uppercase tracking-[0.22em] text-muted">
-                  State *
-                </label>
-                <select
-                  id="checkout-state"
-                  required
-                  value={delivery.state}
-                  onChange={(e) => {
-                    setDelivery((d) => ({ ...d, state: e.target.value }));
-                    if (fieldErrors.state) setFieldErrors((fe) => ({ ...fe, state: '' }));
-                  }}
-                  className={`field ${fieldErrors.state ? '!border-red-500' : ''}`}
-                >
-                  {NIGERIAN_STATES.map((st) => (
-                    <option key={st} value={st}>
-                      {st}
-                    </option>
-                  ))}
-                </select>
-                {fieldErrors.state && <p className="mt-1 text-xs text-red-400">{fieldErrors.state}</p>}
-              </div>
-
-              <div>
-                <label htmlFor="checkout-city" className="mb-1.5 block text-[0.65rem] uppercase tracking-[0.22em] text-muted">
-                  City / Landmark *
-                </label>
-                <input
-                  id="checkout-city"
-                  type="text"
-                  autoComplete="address-level2"
-                  required
-                  placeholder={delivery.state === 'Oyo' ? 'e.g. Bodija, UI, Ring Road' : 'e.g. Lekki Phase 1'}
-                  value={delivery.city}
-                  onChange={(e) => {
-                    setDelivery((d) => ({ ...d, city: e.target.value }));
-                    if (fieldErrors.city) setFieldErrors((fe) => ({ ...fe, city: '' }));
-                  }}
-                  className={`field ${fieldErrors.city ? '!border-red-500' : ''}`}
-                />
-                {fieldErrors.city && <p className="mt-1 text-xs text-red-400">{fieldErrors.city}</p>}
-              </div>
-
-              {delivery.state === 'Oyo' && (
-                <div className="sm:col-span-2">
-                  <span className="mb-2 block text-[0.65rem] uppercase tracking-[0.22em] text-muted">
-                    Oyo State Landmark Distance (₦1,500 – ₦4,000) *
-                  </span>
-                  <div className="grid gap-2.5 sm:grid-cols-3">
-                    {OYO_LANDMARK_ZONES.map((z) => {
-                      const active = delivery.landmarkZone === z.id;
-                      return (
-                        <button
-                          key={z.id}
-                          type="button"
-                          onClick={() => setDelivery((d) => ({ ...d, landmarkZone: z.id }))}
-                          aria-pressed={active}
-                          className={`flex flex-col justify-between border p-3.5 text-left transition ${
-                            active
-                              ? 'border-white bg-ink text-white ring-1 ring-white'
-                              : 'border-line bg-ink/50 text-muted hover:border-accent hover:text-white'
-                          }`}
-                        >
-                          <div>
-                            <div className="flex items-baseline justify-between gap-2">
-                              <span className="text-xs font-semibold uppercase tracking-wider text-white">
-                                {formatPrice(z.fee)}
-                              </span>
-                              <span className="text-[0.6rem] uppercase tracking-wider text-muted">{z.eta}</span>
-                            </div>
-                            <p className="mt-1.5 text-xs font-medium text-white">{z.shortLabel}</p>
-                          </div>
-                          <p className="mt-1.5 text-[0.68rem] leading-snug text-muted">{z.examples}</p>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
+              {delivery.fulfillmentMethod === 'pickup' ? (
+                <MapPin className="h-5 w-5 text-emerald-400" />
+              ) : (
+                <Truck className="h-5 w-5 text-muted" />
               )}
-
-              <div className="sm:col-span-2">
-                <label htmlFor="checkout-address" className="mb-1.5 block text-[0.65rem] uppercase tracking-[0.22em] text-muted">
-                  Full Delivery Address *
-                </label>
-                <input
-                  id="checkout-address"
-                  type="text"
-                  autoComplete="street-address"
-                  required
-                  placeholder="House number, street name, estate or landmark"
-                  value={delivery.address}
-                  onChange={(e) => {
-                    setDelivery((d) => ({ ...d, address: e.target.value }));
-                    if (fieldErrors.address) setFieldErrors((fe) => ({ ...fe, address: '' }));
-                  }}
-                  className={`field ${fieldErrors.address ? '!border-red-500' : ''}`}
-                />
-                {fieldErrors.address && <p className="mt-1 text-xs text-red-400">{fieldErrors.address}</p>}
-              </div>
-
-              <div className="sm:col-span-2">
-                <label htmlFor="checkout-notes" className="mb-1.5 block text-[0.65rem] uppercase tracking-[0.22em] text-muted">
-                  Delivery Instructions (Optional)
-                </label>
-                <textarea
-                  id="checkout-notes"
-                  rows={2}
-                  placeholder="Gate code, preferred delivery time, or drop-off note"
-                  value={delivery.instructions}
-                  onChange={(e) => setDelivery((d) => ({ ...d, instructions: e.target.value }))}
-                  className="field"
-                />
-              </div>
             </div>
 
-            {delivery.state && (
+            {/* Fulfillment Mode Toggle */}
+            <div className="mb-6 grid gap-3 sm:grid-cols-2">
+              <button
+                type="button"
+                onClick={() => setDelivery((d) => ({ ...d, fulfillmentMethod: 'delivery' }))}
+                aria-pressed={delivery.fulfillmentMethod === 'delivery'}
+                className={`flex items-start gap-3 border p-4 text-left transition ${
+                  delivery.fulfillmentMethod === 'delivery'
+                    ? 'border-white bg-ink text-white ring-1 ring-white'
+                    : 'border-line bg-ink/50 text-muted hover:border-accent hover:text-white'
+                }`}
+              >
+                <Truck className="mt-0.5 h-4 w-4 shrink-0" />
+                <div>
+                  <p className="text-xs font-semibold uppercase tracking-wider text-white">Doorstep Delivery</p>
+                  <p className="mt-1 text-[0.7rem] text-muted">Oyo from ₦1,500 · Nationwide dispatch</p>
+                </div>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setDelivery((d) => ({ ...d, fulfillmentMethod: 'pickup' }));
+                  setFieldErrors((fe) => ({ ...fe, state: '', city: '', address: '' }));
+                }}
+                aria-pressed={delivery.fulfillmentMethod === 'pickup'}
+                className={`flex items-start gap-3 border p-4 text-left transition ${
+                  delivery.fulfillmentMethod === 'pickup'
+                    ? 'border-white bg-ink text-white ring-1 ring-white'
+                    : 'border-line bg-ink/50 text-muted hover:border-accent hover:text-white'
+                }`}
+              >
+                <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-emerald-400" />
+                <div>
+                  <div className="flex items-center gap-2">
+                    <p className="text-xs font-semibold uppercase tracking-wider text-white">Pick Up at Studio</p>
+                    <span className="bg-emerald-500 px-1.5 py-0.5 text-[0.56rem] font-bold uppercase tracking-wider text-ink">FREE</span>
+                  </div>
+                  <p className="mt-1 text-[0.7rem] text-muted">Collect in Ibadan, Oyo State · ₦0</p>
+                </div>
+              </button>
+            </div>
+
+            {delivery.fulfillmentMethod === 'pickup' ? (
+              <div className="space-y-5">
+                <div className="border border-emerald-500/35 bg-emerald-500/10 p-4 text-xs leading-relaxed">
+                  <p className="font-semibold uppercase tracking-wider text-emerald-300">
+                    Studio Pickup Selected (₦0 Delivery Fee)
+                  </p>
+                  <p className="mt-1.5 text-white">
+                    <strong>Studio Location:</strong> {SITE.contact.address}
+                  </p>
+                  <p className="mt-1 text-muted">
+                    Orders are typically ready within <strong>24 hours</strong> of payment confirmation. We will reach out on{' '}
+                    <strong className="text-white">{SITE.contact.phone}</strong> / WhatsApp with exact pickup directions once your piece is packed.
+                  </p>
+                </div>
+
+                <div>
+                  <label htmlFor="checkout-notes" className="mb-1.5 block text-[0.65rem] uppercase tracking-[0.22em] text-muted">
+                    Preferred Pickup Day / Note (Optional)
+                  </label>
+                  <textarea
+                    id="checkout-notes"
+                    rows={2}
+                    placeholder="e.g. Will pick up Friday afternoon or send a dispatch rider"
+                    value={delivery.instructions}
+                    onChange={(e) => setDelivery((d) => ({ ...d, instructions: e.target.value }))}
+                    className="field"
+                  />
+                </div>
+              </div>
+            ) : (
+              <div className="grid gap-5 sm:grid-cols-2">
+                <div>
+                  <label htmlFor="checkout-state" className="mb-1.5 block text-[0.65rem] uppercase tracking-[0.22em] text-muted">
+                    State *
+                  </label>
+                  <select
+                    id="checkout-state"
+                    required
+                    value={delivery.state}
+                    onChange={(e) => {
+                      setDelivery((d) => ({ ...d, state: e.target.value }));
+                      if (fieldErrors.state) setFieldErrors((fe) => ({ ...fe, state: '' }));
+                    }}
+                    className={`field ${fieldErrors.state ? '!border-red-500' : ''}`}
+                  >
+                    {NIGERIAN_STATES.map((st) => (
+                      <option key={st} value={st}>
+                        {st}
+                      </option>
+                    ))}
+                  </select>
+                  {fieldErrors.state && <p className="mt-1 text-xs text-red-400">{fieldErrors.state}</p>}
+                </div>
+
+                <div>
+                  <label htmlFor="checkout-city" className="mb-1.5 block text-[0.65rem] uppercase tracking-[0.22em] text-muted">
+                    City / Landmark *
+                  </label>
+                  <input
+                    id="checkout-city"
+                    type="text"
+                    autoComplete="address-level2"
+                    required
+                    placeholder={delivery.state === 'Oyo' ? 'e.g. Bodija, UI, Ring Road' : 'e.g. Lekki Phase 1'}
+                    value={delivery.city}
+                    onChange={(e) => {
+                      setDelivery((d) => ({ ...d, city: e.target.value }));
+                      if (fieldErrors.city) setFieldErrors((fe) => ({ ...fe, city: '' }));
+                    }}
+                    className={`field ${fieldErrors.city ? '!border-red-500' : ''}`}
+                  />
+                  {fieldErrors.city && <p className="mt-1 text-xs text-red-400">{fieldErrors.city}</p>}
+                </div>
+
+                {delivery.state === 'Oyo' && (
+                  <div className="sm:col-span-2">
+                    <span className="mb-2 block text-[0.65rem] uppercase tracking-[0.22em] text-muted">
+                      Oyo State Landmark Distance (₦1,500 – ₦4,000) *
+                    </span>
+                    <div className="grid gap-2.5 sm:grid-cols-3">
+                      {OYO_LANDMARK_ZONES.map((z) => {
+                        const active = delivery.landmarkZone === z.id;
+                        return (
+                          <button
+                            key={z.id}
+                            type="button"
+                            onClick={() => setDelivery((d) => ({ ...d, landmarkZone: z.id }))}
+                            aria-pressed={active}
+                            className={`flex flex-col justify-between border p-3.5 text-left transition ${
+                              active
+                                ? 'border-white bg-ink text-white ring-1 ring-white'
+                                : 'border-line bg-ink/50 text-muted hover:border-accent hover:text-white'
+                            }`}
+                          >
+                            <div>
+                              <div className="flex items-baseline justify-between gap-2">
+                                <span className="text-xs font-semibold uppercase tracking-wider text-white">
+                                  {formatPrice(z.fee)}
+                                </span>
+                                <span className="text-[0.6rem] uppercase tracking-wider text-muted">{z.eta}</span>
+                              </div>
+                              <p className="mt-1.5 text-xs font-medium text-white">{z.shortLabel}</p>
+                            </div>
+                            <p className="mt-1.5 text-[0.68rem] leading-snug text-muted">{z.examples}</p>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+
+                <div className="sm:col-span-2">
+                  <label htmlFor="checkout-address" className="mb-1.5 block text-[0.65rem] uppercase tracking-[0.22em] text-muted">
+                    Full Delivery Address *
+                  </label>
+                  <input
+                    id="checkout-address"
+                    type="text"
+                    autoComplete="street-address"
+                    required
+                    placeholder="House number, street name, estate or landmark"
+                    value={delivery.address}
+                    onChange={(e) => {
+                      setDelivery((d) => ({ ...d, address: e.target.value }));
+                      if (fieldErrors.address) setFieldErrors((fe) => ({ ...fe, address: '' }));
+                    }}
+                    className={`field ${fieldErrors.address ? '!border-red-500' : ''}`}
+                  />
+                  {fieldErrors.address && <p className="mt-1 text-xs text-red-400">{fieldErrors.address}</p>}
+                </div>
+
+                <div className="sm:col-span-2">
+                  <label htmlFor="checkout-notes" className="mb-1.5 block text-[0.65rem] uppercase tracking-[0.22em] text-muted">
+                    Delivery Instructions (Optional)
+                  </label>
+                  <textarea
+                    id="checkout-notes"
+                    rows={2}
+                    placeholder="Gate code, preferred delivery time, or drop-off note"
+                    value={delivery.instructions}
+                    onChange={(e) => setDelivery((d) => ({ ...d, instructions: e.target.value }))}
+                    className="field"
+                  />
+                </div>
+              </div>
+            )}
+
+            {(delivery.fulfillmentMethod === 'pickup' || delivery.state) && (
               <div className="mt-5 flex flex-wrap items-center justify-between gap-2 border border-line bg-ink/70 px-4 py-3 text-xs">
                 <span className="text-muted">
-                  Dispatch Zone: <strong className="text-white">{deliveryEstimate.zone}</strong> ({deliveryEstimate.eta})
+                  Fulfilment: <strong className="text-white">{deliveryEstimate.zone}</strong> ({deliveryEstimate.eta})
                 </span>
                 <span className="font-semibold text-white">
-                  {deliveryFee === 0 ? 'FREE SHIPPING' : formatPrice(deliveryFee)}
+                  {deliveryFee === 0 ? 'FREE' : formatPrice(deliveryFee)}
                 </span>
               </div>
             )}
@@ -568,12 +652,14 @@ export default function Checkout() {
                 <span className="text-white">{formatPrice(effectiveSubtotal)}</span>
               </div>
               <div className="flex justify-between text-muted">
-                <span>Delivery ({delivery.state})</span>
+                <span>
+                  {delivery.fulfillmentMethod === 'pickup' ? 'Studio Pickup (Ibadan)' : `Delivery (${delivery.state})`}
+                </span>
                 <span className="text-white">
                   {deliveryFee === 0 ? 'FREE' : formatPrice(deliveryFee)}
                 </span>
               </div>
-              {effectiveSubtotal < FREE_SHIPPING_THRESHOLD && (
+              {delivery.fulfillmentMethod === 'delivery' && effectiveSubtotal < FREE_SHIPPING_THRESHOLD && (
                 <p className="text-[0.68rem] text-muted">
                   Add {formatPrice(FREE_SHIPPING_THRESHOLD - effectiveSubtotal)} more to unlock free nationwide shipping.
                 </p>

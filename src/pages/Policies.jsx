@@ -8,6 +8,7 @@ const POLICY_SECTIONS = [
     title: 'Shipping Policy',
     points: [
       'Stock Availability: All listed ready-to-wear pieces are currently in stock and ready for dispatch unless explicitly marked "Pre-Order Booking" or "Sold Out" on the product page.',
+      'Studio Pickup (Free — Ibadan, Oyo State): Customers can select "Pick Up at Studio (₦0)" at checkout to collect their order directly in Ibadan with zero delivery fee. Pickup orders are ready within 24 hours.',
       'Order Processing: Verified orders placed via Paystack are processed and prepared for dispatch within 24 hours (Monday – Saturday).',
       'Oyo State Delivery (Ibadan & Environs): 2–3 working days. Delivery fees range from ₦1,500 (Central Ibadan) to ₦3,000 (Outer Ibadan) and ₦4,000 (Far landmarks & other Oyo State towns).',
       'South-West Delivery (Lagos, Ogun & Osun): 2–4 working days at a flat rate of ₦4,500.',

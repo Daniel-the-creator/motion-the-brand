@@ -18,7 +18,15 @@ export function getOyoZone(zoneId?: string) {
   return OYO_LANDMARK_ZONES.find((z) => z.id === zoneId) || OYO_LANDMARK_ZONES[0];
 }
 
-export function calculateDeliveryFee(state: string, subtotal: number, landmarkZone?: string): number {
+export function calculateDeliveryFee(
+  state: string,
+  subtotal: number,
+  landmarkZone?: string,
+  fulfillmentMethod: string = 'delivery',
+): number {
+  if (fulfillmentMethod === 'pickup') {
+    return 0;
+  }
   const clean = String(state || '').trim().toLowerCase();
   if (!clean) {
     throw new Error('Delivery state is required.');

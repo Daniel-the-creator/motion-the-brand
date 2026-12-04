@@ -37,25 +37,35 @@ Deno.serve(async (req) => {
     const fullName = String(customer.fullName || '').trim();
     const email = String(customer.email || '').trim().toLowerCase();
     const phone = String(customer.phone || '').trim();
-    const state = String(delivery.state || '').trim();
+    const fulfillmentMethod = String(delivery.fulfillmentMethod || 'delivery').trim().toLowerCase() === 'pickup'
+      ? 'pickup'
+      : 'delivery';
+
+    const state = fulfillmentMethod === 'pickup' ? 'Oyo' : String(delivery.state || '').trim();
     const landmarkZone = String(delivery.landmarkZone || 'oyo-core').trim();
-    const city = String(delivery.city || '').trim();
-    const address = String(delivery.address || '').trim();
+    const city = fulfillmentMethod === 'pickup' ? 'Studio Pickup (Ibadan)' : String(delivery.city || '').trim();
+    const address = fulfillmentMethod === 'pickup'
+      ? 'MOTION Studio Pickup — Ibadan, Oyo State'
+      : String(delivery.address || '').trim();
     const rawInstructions = String(delivery.instructions || '').trim();
     const isOyo = state.toLowerCase() === 'oyo';
-    const oyoZone = isOyo ? getOyoZone(landmarkZone) : null;
-    const instructions = oyoZone
-      ? `[${oyoZone.shortLabel}]${rawInstructions ? ` ${rawInstructions}` : ''}`
-      : rawInstructions;
+    const oyoZone = fulfillmentMethod === 'delivery' && isOyo ? getOyoZone(landmarkZone) : null;
+    const instructions = fulfillmentMethod === 'pickup'
+      ? `[Studio Pickup]${rawInstructions ? ` ${rawInstructions}` : ''}`
+      : oyoZone
+        ? `[${oyoZone.shortLabel}]${rawInstructions ? ` ${rawInstructions}` : ''}`
+        : rawInstructions;
 
     if (fullName.length < 2) return jsonResponse({ error: 'Please enter your full name.' }, 400);
     if (!EMAIL_RE.test(email)) return jsonResponse({ error: 'Please enter a valid email address.' }, 400);
     if (phone.replace(/\D/g, '').length < 7) return jsonResponse({ error: 'Please enter a valid phone number.' }, 400);
-    if (!state || !NIGERIAN_STATES.some((s) => s.toLowerCase() === state.toLowerCase())) {
-      return jsonResponse({ error: 'Please select a valid delivery state.' }, 400);
+    if (fulfillmentMethod === 'delivery') {
+      if (!state || !NIGERIAN_STATES.some((s) => s.toLowerCase() === state.toLowerCase())) {
+        return jsonResponse({ error: 'Please select a valid delivery state.' }, 400);
+      }
+      if (city.length < 2) return jsonResponse({ error: 'Please enter your delivery city.' }, 400);
+      if (address.length < 5) return jsonResponse({ error: 'Please enter your full delivery address.' }, 400);
     }
-    if (city.length < 2) return jsonResponse({ error: 'Please enter your delivery city.' }, 400);
-    if (address.length < 5) return jsonResponse({ error: 'Please enter your full delivery address.' }, 400);
     if (items.length === 0) return jsonResponse({ error: 'Your shopping bag is empty.' }, 400);
 
     for (const item of items) {
@@ -143,7 +153,7 @@ Deno.serve(async (req) => {
     });
 
     // 3. Server-side delivery fee & optional discount calculation
-    const deliveryFee = calculateDeliveryFee(state, subtotal, landmarkZone);
+    const deliveryFee = calculateDeliveryFee(state, subtotal, landmarkZone, fulfillmentMethod);
     let discount = 0;
     let appliedDiscountCode: string | null = null;
 
