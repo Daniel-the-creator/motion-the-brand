@@ -131,12 +131,12 @@ export default function Hero() {
             className="mt-10 grid w-full max-w-lg grid-cols-3 gap-3 border-t border-line pt-6 sm:mt-12 sm:gap-6"
           >
             <div className="min-w-0">
-              <p className="display text-xl sm:text-2xl md:text-3xl">350GSM</p>
+              <p className="display text-xl sm:text-2xl md:text-3xl">Quality</p>
               <p className="mt-1 text-[0.58rem] uppercase tracking-[0.14em] text-muted sm:text-[0.65rem] sm:tracking-[0.2em]">Heavyweight Cotton</p>
             </div>
             <div className="min-w-0">
               <p className="display text-xl sm:text-2xl md:text-3xl">DROP 001</p>
-              <p className="mt-1 text-[0.58rem] uppercase tracking-[0.14em] text-muted sm:text-[0.65rem] sm:tracking-[0.2em]">Limited Edition Run</p>
+              <p className="mt-1 text-[0.58rem] uppercase tracking-[0.14em] text-muted sm:text-[0.65rem] sm:tracking-[0.2em]">Limitless Edition</p>
             </div>
             <div className="min-w-0">
               <p className="display text-xl sm:text-2xl md:text-3xl">24/7</p>
