@@ -124,6 +124,35 @@ export default function Checkout() {
       .then((res) => {
         if (cancelled) return;
         setStateHierarchy(res);
+
+        // If an active state has a single active Driver Pickup Hub (e.g., Lagos, Ogun, Osun at ₦6,000),
+        // pre-select its 1 active City -> LGA -> Driver Pickup Hub automatically while leaving Oyo selectable.
+        const stObj = statesList.find((s) => s.id === delivery.stateId);
+        if (stObj?.is_active) {
+          const activeCities = (res.cities || []).filter((c) => c.is_active !== false);
+          if (activeCities.length === 1) {
+            const onlyCity = activeCities[0];
+            const linkedIds = new Set(
+              (res.cityLgas || []).filter((cl) => cl.city_id === onlyCity.id).map((cl) => cl.lga_id),
+            );
+            const cityLgas = (res.lgas || []).filter(
+              (l) => l.is_active !== false && (linkedIds.size === 0 || linkedIds.has(l.id)),
+            );
+            if (cityLgas.length === 1) {
+              const onlyLga = cityLgas[0];
+              const activeAreas = (res.neighbourhoods || []).filter(
+                (n) => n.city_id === onlyCity.id && n.lga_id === onlyLga.id && n.is_active !== false,
+              );
+              if (activeAreas.length === 1) {
+                setDelivery((d) =>
+                  d.stateId === delivery.stateId && !d.cityId
+                    ? { ...d, cityId: onlyCity.id, lgaId: onlyLga.id, neighbourhoodId: activeAreas[0].id }
+                    : d,
+                );
+              }
+            }
+          }
+        }
       })
       .catch((err) => {
         if (cancelled) return;
@@ -135,18 +164,23 @@ export default function Checkout() {
     return () => {
       cancelled = true;
     };
-  }, [delivery.stateId, delivery.country]);
+  }, [delivery.stateId, delivery.country, statesList]);
 
   const selectedState = useMemo(
     () => statesList.find((s) => s.id === delivery.stateId) || null,
     [statesList, delivery.stateId],
   );
+  const visibleCities = useMemo(() => {
+    const activeOnly = stateHierarchy.cities.filter((c) => c.is_active !== false);
+    return selectedState?.is_active && activeOnly.length > 0 ? activeOnly : stateHierarchy.cities;
+  }, [stateHierarchy.cities, selectedState]);
+
   const selectedCity = useMemo(
     () => stateHierarchy.cities.find((c) => c.id === delivery.cityId) || null,
     [stateHierarchy.cities, delivery.cityId],
   );
 
-  // Filter LGAs strictly linked to the selected City (fallback to state LGAs only if a newly added city has no links yet)
+  // Filter LGAs strictly linked to the selected City (show active LGAs when active hubs exist)
   const filteredLgas = useMemo(() => {
     if (!delivery.cityId) return [];
     const linkedIds = new Set(
@@ -154,9 +188,12 @@ export default function Checkout() {
         .filter((cl) => cl.city_id === delivery.cityId)
         .map((cl) => cl.lga_id),
     );
-    if (linkedIds.size === 0) return stateHierarchy.lgas;
-    return stateHierarchy.lgas.filter((l) => linkedIds.has(l.id));
-  }, [delivery.cityId, stateHierarchy.cityLgas, stateHierarchy.lgas]);
+    const matching = linkedIds.size === 0
+      ? stateHierarchy.lgas
+      : stateHierarchy.lgas.filter((l) => linkedIds.has(l.id));
+    const activeOnly = matching.filter((l) => l.is_active !== false);
+    return selectedCity?.is_active && activeOnly.length > 0 ? activeOnly : matching;
+  }, [delivery.cityId, stateHierarchy.cityLgas, stateHierarchy.lgas, selectedCity]);
 
   const selectedLga = useMemo(
     () => filteredLgas.find((l) => l.id === delivery.lgaId) || null,
@@ -166,10 +203,12 @@ export default function Checkout() {
   // Filter neighbourhoods strictly belonging to selected City & LGA
   const filteredNeighbourhoods = useMemo(() => {
     if (!delivery.cityId || !delivery.lgaId) return [];
-    return stateHierarchy.neighbourhoods.filter(
+    const matching = stateHierarchy.neighbourhoods.filter(
       (n) => n.city_id === delivery.cityId && n.lga_id === delivery.lgaId,
     );
-  }, [delivery.cityId, delivery.lgaId, stateHierarchy.neighbourhoods]);
+    const activeOnly = matching.filter((n) => n.is_active !== false);
+    return selectedLga?.is_active && activeOnly.length > 0 ? activeOnly : matching;
+  }, [delivery.cityId, delivery.lgaId, stateHierarchy.neighbourhoods, selectedLga]);
 
   const selectedNeighbourhood = useMemo(
     () => filteredNeighbourhoods.find((n) => n.id === delivery.neighbourhoodId) || null,
@@ -578,8 +617,8 @@ export default function Checkout() {
               >
                 <Truck className="mt-0.5 h-4 w-4 shrink-0" />
                 <div>
-                  <p className="text-xs font-semibold uppercase tracking-wider text-white">Doorstep Delivery</p>
-                  <p className="mt-1 text-[0.7rem] text-muted">Oyo from ₦1,500 · Nationwide dispatch</p>
+                  <p className="text-xs font-semibold uppercase tracking-wider text-white">Delivery / Driver Hub</p>
+                  <p className="mt-1 text-[0.7rem] text-muted">Oyo from ₦1,500 · Lagos, Ogun &amp; Osun ₦6,000</p>
                 </div>
               </button>
 
@@ -703,7 +742,11 @@ export default function Checkout() {
                       options={statesList.map((st) => ({
                         value: st.id,
                         label: st.name,
-                        badge: st.is_active ? 'Active' : 'Outside Coverage',
+                        badge: st.is_active
+                          ? st.name !== 'Oyo' && st.default_zone?.delivery_fee
+                            ? `Hub · ${formatPrice(st.default_zone.delivery_fee)}`
+                            : 'Active'
+                          : 'On Quote',
                         muted: !st.is_active,
                       }))}
                       onChange={(nextStateId) => {
@@ -736,16 +779,16 @@ export default function Checkout() {
                       placeholder={
                         !delivery.stateId
                           ? 'Select a State first…'
-                          : stateHierarchy.cities.length === 0
+                          : visibleCities.length === 0
                             ? 'No cities configured yet'
                             : 'Search city or town…'
                       }
                       searchPlaceholder="Search city or town…"
                       emptyText="No matching city in this state."
-                      options={stateHierarchy.cities.map((c) => ({
+                      options={visibleCities.map((c) => ({
                         value: c.id,
                         label: c.name,
-                        badge: c.is_active ? undefined : 'Outside Coverage',
+                        badge: c.is_active ? undefined : 'On Quote',
                         muted: !c.is_active,
                       }))}
                       onChange={(nextCityId) => {
@@ -786,7 +829,7 @@ export default function Checkout() {
                       options={filteredLgas.map((l) => ({
                         value: l.id,
                         label: l.name,
-                        badge: l.is_active ? undefined : 'Outside Coverage',
+                        badge: l.is_active ? undefined : 'On Quote',
                         muted: !l.is_active,
                       }))}
                       onChange={(nextLgaId) => {
@@ -835,7 +878,7 @@ export default function Checkout() {
                           value: n.id,
                           label: n.name,
                           sublabel: n.zone?.name ? `${n.zone.name}${n.eta_text || n.zone.eta_text ? ` · ${n.eta_text || n.zone.eta_text}` : ''}` : undefined,
-                          badge: active ? (effectiveAreaFee === 0 ? 'FREE' : formatPrice(effectiveAreaFee)) : 'Outside Coverage',
+                          badge: active ? (effectiveAreaFee === 0 ? 'FREE' : formatPrice(effectiveAreaFee)) : 'On Quote',
                           muted: !active,
                         };
                       })}
@@ -939,30 +982,53 @@ export default function Checkout() {
                     </div>
                   )}
 
-                  {/* Out-of-Coverage Warning */}
+                  {/* Driver Pickup Hub Callout (for Lagos, Ogun, Osun single driver hub states) */}
+                  {pricing.isCovered && selectedState && selectedState.name !== 'Oyo' && selectedNeighbourhood && (
+                    <div className="sm:col-span-2 border border-emerald-500/35 bg-emerald-500/10 p-4 text-xs space-y-2">
+                      <p className="font-semibold uppercase tracking-wider text-emerald-300">
+                        Inter-State Driver Pickup Hub ({formatPrice(deliveryFee)})
+                      </p>
+                      <p className="leading-relaxed text-white">
+                        Drivers from Oyo State drop orders for <strong>{selectedState.name}</strong> at{' '}
+                        <strong>{selectedNeighbourhood.name}</strong> ({selectedCity?.name}). Need doorstep delivery or a custom drop-off instead? Text us for a quote:
+                      </p>
+                      <div className="flex flex-wrap gap-2 pt-1">
+                        <a
+                          href={`https://wa.me/${SITE.whatsappNumber}?text=${encodeURIComponent(
+                            `Hi MOTION, I want a custom doorstep delivery quote to ${selectedState.name}.`,
+                          )}`}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="inline-flex items-center gap-1.5 border border-line bg-ink px-3 py-1.5 text-[0.65rem] uppercase tracking-wider text-white hover:border-white"
+                        >
+                          <MessageCircle className="h-3.5 w-3.5" /> WhatsApp Quote
+                        </a>
+                        <a
+                          href={SITE.social.snapchat}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="inline-flex items-center gap-1.5 border border-line bg-ink px-3 py-1.5 text-[0.65rem] uppercase tracking-wider text-white hover:border-white"
+                        >
+                          Snapchat (@diles_22)
+                        </a>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Delivery on Quote Warning (Other States / Unlisted / International) */}
                   {!pricing.isCovered && (
                     <div className="sm:col-span-2 border border-amber-500/45 bg-amber-500/10 p-4 text-xs space-y-3" role="status">
                       <div className="flex items-start gap-2.5 text-amber-200">
                         <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-amber-400" />
                         <div className="space-y-1">
-                          <p className="font-semibold uppercase tracking-wider text-white">Outside Current Delivery Coverage</p>
+                          <p className="font-semibold uppercase tracking-wider text-white">Delivery on Quote — Text Us on WhatsApp or Snapchat</p>
                           <p className="leading-relaxed text-amber-100/90">{pricing.coverageReason}</p>
                         </div>
                       </div>
                       <div className="flex flex-wrap gap-2.5">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setDelivery((d) => ({ ...d, fulfillmentMethod: 'pickup' }));
-                            setFieldErrors({});
-                          }}
-                          className="border border-white bg-white px-3.5 py-2 text-[0.65rem] font-semibold uppercase tracking-wider text-ink hover:bg-accent"
-                        >
-                          Switch to Studio Pickup (FREE)
-                        </button>
                         <a
                           href={`https://wa.me/${SITE.whatsappNumber}?text=${encodeURIComponent(
-                            `Hi MOTION, I want a courier delivery quote to ${[
+                            `Hi MOTION, I want a delivery quote to ${[
                               delivery.unlistedNeighbourhood || selectedNeighbourhood?.name,
                               selectedLga?.name,
                               selectedCity?.name,
@@ -974,10 +1040,28 @@ export default function Checkout() {
                           )}`}
                           target="_blank"
                           rel="noreferrer"
-                          className="inline-flex items-center gap-1.5 border border-line bg-ink px-3.5 py-2 text-[0.65rem] uppercase tracking-wider text-white hover:border-white"
+                          className="inline-flex items-center gap-1.5 border border-white bg-white px-3.5 py-2 text-[0.65rem] font-semibold uppercase tracking-wider text-ink hover:bg-accent"
                         >
-                          <MessageCircle className="h-3.5 w-3.5" /> WhatsApp Courier Quote
+                          <MessageCircle className="h-3.5 w-3.5" /> Text on WhatsApp
                         </a>
+                        <a
+                          href={SITE.social.snapchat}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="inline-flex items-center gap-1.5 border border-white bg-ink px-3.5 py-2 text-[0.65rem] font-semibold uppercase tracking-wider text-white hover:bg-surface"
+                        >
+                          Text on Snapchat (@diles_22)
+                        </a>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setDelivery((d) => ({ ...d, fulfillmentMethod: 'pickup' }));
+                            setFieldErrors({});
+                          }}
+                          className="border border-line bg-ink px-3.5 py-2 text-[0.65rem] uppercase tracking-wider text-muted hover:border-white hover:text-white"
+                        >
+                          Switch to Studio Pickup (FREE)
+                        </button>
                       </div>
                     </div>
                   )}
@@ -1162,7 +1246,7 @@ export default function Checkout() {
                   {delivery.fulfillmentMethod === 'pickup'
                     ? 'FREE'
                     : !pricing.isCovered
-                      ? 'Outside Coverage'
+                      ? 'On Quote'
                       : !selectedNeighbourhood
                         ? 'Select area'
                         : deliveryFee === 0

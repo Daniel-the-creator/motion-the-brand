@@ -35,6 +35,6 @@ export function calculateDeliveryFee(
     return 0;
   }
   if (clean === 'oyo') return getOyoZone(landmarkZone).fee;
-  if (clean === 'lagos' || clean === 'ogun' || clean === 'osun') return 4500;
-  return 12000;
+  if (clean === 'lagos' || clean === 'ogun' || clean === 'osun') return 6000;
+  return 0;
 }

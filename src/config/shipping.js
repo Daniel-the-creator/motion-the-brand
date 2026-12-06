@@ -92,9 +92,9 @@ export function getDeliveryEstimate(state, landmarkZone = 'oyo-core', fulfillmen
     return { fee: z.fee, eta: z.eta, zone: z.shortLabel };
   }
   if (normalized === 'lagos' || normalized === 'ogun' || normalized === 'osun') {
-    return { fee: 4500, eta: '2–4 working days', zone: 'South-West Regional' };
+    return { fee: 6000, eta: '2–4 working days', zone: 'Inter-State Driver Hub' };
   }
-  return { fee: 12000, eta: '3–7 working days', zone: 'Nationwide Dispatch' };
+  return { fee: 0, eta: 'Quote via WhatsApp / Snapchat', zone: 'Delivery on Quote' };
 }
 
 export function calculateDeliveryFee(
@@ -138,10 +138,10 @@ export function resolveLocationPricing({
       isCovered: false,
       fee: 0,
       baseFee: 0,
-      eta: 'Custom quote required',
-      zoneName: 'International Dispatch',
+      eta: 'Quote via WhatsApp / Snapchat',
+      zoneName: 'International Dispatch (On Quote)',
       coverageReason:
-        'Automated checkout is currently configured for Nigeria only. Contact us on WhatsApp or via email for an international courier quote, or choose Free Studio Pickup in Ibadan.',
+        'Delivery outside Nigeria is handled on quote. Text us on WhatsApp or Snapchat for your courier quote, or choose Free Studio Pickup in Ibadan.',
     };
   }
 
@@ -161,9 +161,9 @@ export function resolveLocationPricing({
       isCovered: false,
       fee: 0,
       baseFee: 0,
-      eta: 'Outside coverage',
-      zoneName: 'Outside Delivery Coverage',
-      coverageReason: `${state.name} is currently outside our automated delivery coverage. You can request a courier quote on WhatsApp, report your area, or choose Studio Pickup (FREE — ${STUDIO_PICKUP.location}).`,
+      eta: 'Quote via WhatsApp / Snapchat',
+      zoneName: 'Delivery on Quote',
+      coverageReason: `Deliveries to ${state.name} are arranged on quote (automated online dispatch currently covers Oyo and single ₦6,000 driver pickup hubs in Lagos, Ogun & Osun). Text us on WhatsApp or Snapchat for your delivery quote, or choose Studio Pickup (FREE — ${STUDIO_PICKUP.location}).`,
     };
   }
 
@@ -172,9 +172,9 @@ export function resolveLocationPricing({
       isCovered: false,
       fee: 0,
       baseFee: 0,
-      eta: 'Outside coverage',
-      zoneName: 'Outside Delivery Coverage',
-      coverageReason: `${city.name} (${state.name}) is currently outside our active delivery coverage. Please select another covered town, request a WhatsApp quote, or choose Studio Pickup.`,
+      eta: 'Quote via WhatsApp / Snapchat',
+      zoneName: 'Delivery on Quote',
+      coverageReason: `${city.name} (${state.name}) is delivered on quote. Text us on WhatsApp or Snapchat for your courier rate, choose the active Driver Pickup Hub, or pick up at studio for FREE.`,
     };
   }
 
@@ -183,9 +183,9 @@ export function resolveLocationPricing({
       isCovered: false,
       fee: 0,
       baseFee: 0,
-      eta: 'Outside coverage',
-      zoneName: 'Outside Delivery Coverage',
-      coverageReason: `${lga.name} LGA (${state.name}) is currently outside our active delivery coverage. Please select another covered LGA or request a custom courier quote via WhatsApp.`,
+      eta: 'Quote via WhatsApp / Snapchat',
+      zoneName: 'Delivery on Quote',
+      coverageReason: `${lga.name} LGA (${state.name}) is delivered on quote. Text us on WhatsApp or Snapchat for a courier quote, or select an active hub / Studio Pickup.`,
     };
   }
 
@@ -194,10 +194,10 @@ export function resolveLocationPricing({
       isCovered: false,
       fee: 0,
       baseFee: 0,
-      eta: 'Pending area verification',
-      zoneName: 'Unlisted Area',
+      eta: 'Quote via WhatsApp / Snapchat',
+      zoneName: 'Unlisted Area (On Quote)',
       coverageReason:
-        'Unlisted neighbourhoods are outside automated pricing until our team verifies your dispatch zone. Submit the unlisted neighbourhood report below so we can add your rate, or request a WhatsApp courier quote.',
+        'Unlisted neighbourhoods are priced on quote until our team confirms your zone. Text us on WhatsApp or Snapchat for an immediate delivery quote, or submit the area below.',
     };
   }
 
@@ -206,7 +206,7 @@ export function resolveLocationPricing({
       isCovered: true,
       fee: 0,
       baseFee: 0,
-      eta: 'Select your area / neighbourhood to calculate exact fee',
+      eta: 'Select your area / driver pickup hub to calculate fee',
       zoneName: '',
       coverageReason: '',
     };
@@ -218,9 +218,9 @@ export function resolveLocationPricing({
       isCovered: false,
       fee: 0,
       baseFee: 0,
-      eta: 'Outside coverage',
-      zoneName: 'Outside Delivery Coverage',
-      coverageReason: `${neighbourhood.name} (${city?.name || state.name}) is currently marked outside our delivery coverage. Choose another area, pick up at studio for FREE, or contact us on WhatsApp.`,
+      eta: 'Quote via WhatsApp / Snapchat',
+      zoneName: 'Delivery on Quote',
+      coverageReason: `${neighbourhood.name} (${city?.name || state.name}) is delivered on quote. Text us on WhatsApp or Snapchat for your courier rate, choose Studio Pickup (FREE), or pick an active location.`,
     };
   }
 

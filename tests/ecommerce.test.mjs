@@ -22,10 +22,10 @@ test('Shipping fees match Nigerian states and free-shipping threshold', () => {
   assert.equal(calculateDeliveryFee('Oyo', 30000, 'oyo-core'), 1500);
   assert.equal(calculateDeliveryFee('Oyo', 30000, 'oyo-mid'), 3000);
   assert.equal(calculateDeliveryFee('Oyo', 30000, 'oyo-far'), 4000);
-  assert.equal(calculateDeliveryFee('Lagos', 30000), 4500);
-  assert.equal(calculateDeliveryFee('Ogun', 30000), 4500);
-  assert.equal(calculateDeliveryFee('Osun', 30000), 4500);
-  assert.equal(calculateDeliveryFee('Rivers', 30000), 12000);
+  assert.equal(calculateDeliveryFee('Lagos', 30000), 6000);
+  assert.equal(calculateDeliveryFee('Ogun', 30000), 6000);
+  assert.equal(calculateDeliveryFee('Osun', 30000), 6000);
+  assert.equal(calculateDeliveryFee('Rivers', 30000), 0);
   assert.equal(calculateDeliveryFee('Oyo', 30000, 'oyo-core', 'pickup'), 0);
   assert.equal(calculateDeliveryFee('Rivers', 30000, 'oyo-core', 'pickup'), 0);
   assert.equal(calculateDeliveryFee('Oyo', FREE_SHIPPING_THRESHOLD, 'oyo-far'), 0);
@@ -303,5 +303,10 @@ test('Location database SQL migration seeds all 37 states & 774 LGAs without dup
   assert.ok(sql.includes('delivery_lga text'));
   assert.ok(sql.includes('delivery_neighbourhood text'));
   assert.ok(sql.includes('-- Covers all 37 states (36 States + FCT Abuja) and all 774 official LGAs.'));
+
+  const swHubSql = fs.readFileSync(path.join(ROOT, 'supabase/migrations/20261205010000_sw_driver_hubs_6k_quote_others.sql'), 'utf8');
+  assert.ok(swHubSql.includes("('Oyo', 'Lagos', 'Ogun', 'Osun')"));
+  assert.ok(swHubSql.includes('6000'));
+  assert.ok(swHubSql.includes('Sango / Abule-Egba Driver Pickup Point'));
 });
 
