@@ -48,7 +48,7 @@ function Login() {
 
   return (
     <div className="container-x flex min-h-screen items-center justify-center pt-24 pb-16">
-      <form onSubmit={submit} className="w-full max-w-md space-y-6 border border-line bg-surface p-8 md:p-10">
+      <form onSubmit={submit} autoComplete="off" className="w-full max-w-md space-y-6 border border-line bg-surface p-8 md:p-10">
         <div className="flex items-center justify-between border-b border-line pb-5">
           <div>
             <p className="eyebrow flex items-center gap-1.5 text-white">
@@ -77,9 +77,9 @@ function Login() {
             <input
               type="email"
               required
-              autoComplete="email"
+              autoComplete="off"
               className="field"
-              placeholder="danielilesanmi@gmail.com"
+              placeholder="Enter admin email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
             />
@@ -93,7 +93,7 @@ function Login() {
               <input
                 type={showPassword ? 'text' : 'password'}
                 required
-                autoComplete="current-password"
+                autoComplete="off"
                 className="field pr-11"
                 placeholder="Enter admin password"
                 value={password}

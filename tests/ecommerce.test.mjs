@@ -310,3 +310,13 @@ test('Location database SQL migration seeds all 37 states & 774 LGAs without dup
   assert.ok(swHubSql.includes('Sango / Abule-Egba Driver Pickup Point'));
 });
 
+test('Admin login enforces non-persistent sessions and hides email placeholder', () => {
+  const supaSrc = fs.readFileSync(path.join(ROOT, 'src/lib/supabase.js'), 'utf8');
+  assert.ok(supaSrc.includes('persistSession: false'));
+  assert.ok(supaSrc.includes('autoRefreshToken: false'));
+
+  const adminSrc = fs.readFileSync(path.join(ROOT, 'src/pages/Admin.jsx'), 'utf8');
+  assert.equal(adminSrc.includes('placeholder="danielilesanmi@gmail.com"'), false);
+  assert.ok(adminSrc.includes('placeholder="Enter admin email"'));
+});
+

@@ -496,12 +496,16 @@ async function runE2E() {
 
     // Change State to Lagos -> automatically clears Oyo and selects the single Sango / Abule-Egba Driver Hub (₦6,000)
     await selectOption('#checkout-state', 'Lagos');
-    await sleep(300);
-    const lagosHubActive = await cdp.evaluate(`
-      document.body.innerText.includes("Sango / Abule-Egba Driver Pickup Point") &&
-      document.body.innerText.includes("₦6,000") &&
-      !document.body.innerText.includes("Ologuneru")
-    `);
+    let lagosHubActive = false;
+    for (let i = 0; i < 25; i++) {
+      lagosHubActive = await cdp.evaluate(`
+        document.body.innerText.includes("Sango / Abule-Egba Driver Pickup Point") &&
+        document.body.innerText.includes("₦6,000") &&
+        !document.body.innerText.includes("Ologuneru")
+      `);
+      if (lagosHubActive) break;
+      await sleep(120);
+    }
     assert.equal(lagosHubActive, true, 'Selecting Lagos should auto-select the single ₦6,000 Sango Driver Hub');
     console.log('✓ Oyo intra-LGA tiered pricing & Lagos single ₦6,000 Sango Driver Hub verified');
 
@@ -561,9 +565,21 @@ async function runE2E() {
     assert.equal(leaksCustomer, false, 'Invalid receipt token must never expose delivery address or receipt');
     console.log('✓ Receipt security blocks unauthorized token access');
 
-    // 7. Admin Orders dashboard access check (unauthenticated must show Admin Portal login, not orders)
+    // 7. Admin Orders dashboard access check (unauthenticated must show Admin Portal login, hide email placeholder, and clear cached tokens)
+    await cdp.evaluate(`localStorage.setItem('sb-ubdnxxkbgpisgigadcnk-auth-token', '{"access_token":"stale"}')`);
     await goto('/admin', 'Admin Portal');
-    console.log('✓ Unauthenticated /admin requires Admin Portal authentication');
+    const adminChecks = await cdp.evaluate(`
+      (() => {
+        const emailInput = document.querySelector('input[type="email"]');
+        return {
+          placeholder: emailInput?.getAttribute('placeholder') || '',
+          staleCleared: localStorage.getItem('sb-ubdnxxkbgpisgigadcnk-auth-token') === null,
+        };
+      })()
+    `);
+    assert.equal(adminChecks.placeholder.includes('@'), false, 'Admin login email placeholder must NOT show an email address');
+    assert.equal(adminChecks.staleCleared, true, 'Stale Supabase auth token in localStorage must be cleared on load');
+    console.log('✓ Unauthenticated /admin requires Admin Portal login, hides email placeholder, and clears stale tokens');
 
     assert.equal(pageExceptions.length, 0, `Uncaught page exceptions: ${pageExceptions.join('; ')}`);
     assert.equal(consoleErrors.length, 0, `Browser console errors: ${consoleErrors.join('; ')}`);

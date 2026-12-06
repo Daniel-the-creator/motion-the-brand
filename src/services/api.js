@@ -15,6 +15,14 @@ const AUTH_SESSION_KEY = 'motion_admin_session_v1';
 const AUTH_PWD_KEY = 'motion_admin_pwd_v1';
 const RECENT_RECEIPTS_KEY = 'motion_recent_receipts_v1';
 const authListeners = new Set();
+let memorySessionUser = null;
+
+if (typeof window !== 'undefined') {
+  try {
+    window.sessionStorage?.removeItem(AUTH_SESSION_KEY);
+    window.localStorage?.removeItem(AUTH_SESSION_KEY);
+  } catch { /* ignore */ }
+}
 
 function notifyAuth(user) {
   authListeners.forEach((cb) => cb(user));
@@ -298,7 +306,7 @@ export async function signIn(email, password) {
       role: 'admin',
       signedInAt: new Date().toISOString(),
     };
-    sessionStorage.setItem(AUTH_SESSION_KEY, JSON.stringify(sessionUser));
+    memorySessionUser = sessionUser;
     notifyAuth(sessionUser);
     return sessionUser;
   }
@@ -307,7 +315,10 @@ export async function signIn(email, password) {
 }
 
 export async function signOut() {
-  sessionStorage.removeItem(AUTH_SESSION_KEY);
+  memorySessionUser = null;
+  try {
+    sessionStorage.removeItem(AUTH_SESSION_KEY);
+  } catch { /* ignore */ }
   notifyAuth(null);
   if (isSupabaseConfigured) await supabase.auth.signOut();
 }
@@ -356,12 +367,7 @@ export async function getCurrentUser() {
     const { data } = await supabase.auth.getSession();
     if (data.session?.user) return data.session.user;
   }
-  try {
-    const raw = sessionStorage.getItem(AUTH_SESSION_KEY);
-    return raw ? JSON.parse(raw) : null;
-  } catch {
-    return null;
-  }
+  return memorySessionUser;
 }
 
 /* ---------- edge function helper (payments, verification & receipts) ---------- */
