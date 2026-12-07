@@ -19,20 +19,23 @@ test('Shipping fees match Nigerian states and free-shipping threshold', () => {
   assert.ok(NIGERIAN_STATES.includes('FCT - Abuja'));
   assert.equal(NIGERIAN_STATES.length, 37);
 
-  assert.equal(calculateDeliveryFee('Oyo', 30000, 'oyo-core'), 1500);
-  assert.equal(calculateDeliveryFee('Oyo', 30000, 'oyo-mid'), 3000);
-  assert.equal(calculateDeliveryFee('Oyo', 30000, 'oyo-far'), 4000);
+  assert.equal(calculateDeliveryFee('Oyo', 30000, 'oyo-z1'), 2000);
+  assert.equal(calculateDeliveryFee('Oyo', 30000, 'oyo-z2'), 2500);
+  assert.equal(calculateDeliveryFee('Oyo', 30000, 'oyo-z3'), 4000);
+  assert.equal(calculateDeliveryFee('Oyo', 30000, 'oyo-z4'), 5500);
+  assert.equal(calculateDeliveryFee('Oyo', 30000, 'oyo-z5'), 6000);
+  assert.equal(calculateDeliveryFee('Oyo', 30000, 'oyo-z6'), 7000);
   assert.equal(calculateDeliveryFee('Lagos', 30000), 6000);
   assert.equal(calculateDeliveryFee('Ogun', 30000), 6000);
   assert.equal(calculateDeliveryFee('Osun', 30000), 6000);
   assert.equal(calculateDeliveryFee('Rivers', 30000), 0);
-  assert.equal(calculateDeliveryFee('Oyo', 30000, 'oyo-core', 'pickup'), 0);
-  assert.equal(calculateDeliveryFee('Rivers', 30000, 'oyo-core', 'pickup'), 0);
-  assert.equal(calculateDeliveryFee('Oyo', FREE_SHIPPING_THRESHOLD, 'oyo-far'), 0);
+  assert.equal(calculateDeliveryFee('Oyo', 30000, 'oyo-z1', 'pickup'), 0);
+  assert.equal(calculateDeliveryFee('Rivers', 30000, 'oyo-z1', 'pickup'), 0);
+  assert.equal(calculateDeliveryFee('Oyo', FREE_SHIPPING_THRESHOLD, 'oyo-z6'), 0);
   assert.equal(calculateDeliveryFee('Rivers', FREE_SHIPPING_THRESHOLD + 1000), 0);
-  assert.equal(getDeliveryEstimate('Oyo', 'oyo-core').fee, 1500);
-  assert.equal(getDeliveryEstimate('Oyo', 'oyo-far').fee, 4000);
-  assert.equal(getDeliveryEstimate('Oyo', 'oyo-core', 'pickup').fee, 0);
+  assert.equal(getDeliveryEstimate('Oyo', 'oyo-z1').fee, 2000);
+  assert.equal(getDeliveryEstimate('Oyo', 'oyo-z6').fee, 7000);
+  assert.equal(getDeliveryEstimate('Oyo', 'oyo-z1', 'pickup').fee, 0);
 });
 
 test('Paystack HMAC-SHA512 webhook signature verification matches Edge Function logic', async () => {
@@ -267,17 +270,17 @@ test('Hierarchical location pricing supports different fees within same LGA & ou
   const ibadan = { id: 'city-ib', name: 'Ibadan', is_active: true };
   const oyo = { id: 'st-oyo', name: 'Oyo', is_active: true };
 
-  // Two areas inside the SAME Ido LGA with different prices
-  const kuola = { id: 'n-kuola', name: 'Kuola', delivery_fee: 1500, is_active: true, zone: { name: 'Ibadan Core', delivery_fee: 1500, eta_text: '1–2 working days', is_active: true } };
-  const ologuneru = { id: 'n-olo', name: 'Ologuneru', delivery_fee: 3000, is_active: true, zone: { name: 'Ibadan Outer', delivery_fee: 3000, eta_text: '2–3 working days', is_active: true } };
-  const bakatari = { id: 'n-bak', name: 'Bakatari', delivery_fee: 4000, is_active: true, zone: { name: 'Oyo Far', delivery_fee: 4000, eta_text: '2–3 working days', is_active: true } };
+  // Three areas inside the SAME Ido LGA with different prices across Zones 1, 4, and 6
+  const apata = { id: 'n-apata', name: 'Apata', delivery_fee: 2000, is_active: true, zone: { name: 'Zone 1 – Very close', delivery_fee: 2000, eta_text: '1–2 working days', is_active: true } };
+  const ologuneru = { id: 'n-olo', name: 'Ologuneru', delivery_fee: 5500, is_active: true, zone: { name: 'Zone 4 – Far', delivery_fee: 5500, eta_text: '2–3 working days', is_active: true } };
+  const apete = { id: 'n-apete', name: 'Apete', delivery_fee: 7000, is_active: true, zone: { name: 'Zone 6 – Extreme', delivery_fee: 7000, eta_text: '2–3 working days', is_active: true } };
 
-  assert.equal(resolveLocationPricing({ state: oyo, city: ibadan, lga: idoLga, neighbourhood: kuola, subtotal: 30000 }).fee, 1500);
-  assert.equal(resolveLocationPricing({ state: oyo, city: ibadan, lga: idoLga, neighbourhood: ologuneru, subtotal: 30000 }).fee, 3000);
-  assert.equal(resolveLocationPricing({ state: oyo, city: ibadan, lga: idoLga, neighbourhood: bakatari, subtotal: 30000 }).fee, 4000);
+  assert.equal(resolveLocationPricing({ state: oyo, city: ibadan, lga: idoLga, neighbourhood: apata, subtotal: 30000 }).fee, 2000);
+  assert.equal(resolveLocationPricing({ state: oyo, city: ibadan, lga: idoLga, neighbourhood: ologuneru, subtotal: 30000 }).fee, 5500);
+  assert.equal(resolveLocationPricing({ state: oyo, city: ibadan, lga: idoLga, neighbourhood: apete, subtotal: 30000 }).fee, 7000);
 
   // Free threshold overrides covered neighbourhood fee
-  assert.equal(resolveLocationPricing({ state: oyo, city: ibadan, lga: idoLga, neighbourhood: bakatari, subtotal: FREE_SHIPPING_THRESHOLD }).fee, 0);
+  assert.equal(resolveLocationPricing({ state: oyo, city: ibadan, lga: idoLga, neighbourhood: apete, subtotal: FREE_SHIPPING_THRESHOLD }).fee, 0);
 
   // Inactive State, Inactive LGA, Unlisted Area, International Country must report isCovered = false
   assert.equal(resolveLocationPricing({ state: { id: 'st-bo', name: 'Borno', is_active: false }, subtotal: 30000 }).isCovered, false);
@@ -308,6 +311,13 @@ test('Location database SQL migration seeds all 37 states & 774 LGAs without dup
   assert.ok(swHubSql.includes("('Oyo', 'Lagos', 'Ogun', 'Osun')"));
   assert.ok(swHubSql.includes('6000'));
   assert.ok(swHubSql.includes('Sango / Abule-Egba Driver Pickup Point'));
+
+  const oyoSql = fs.readFileSync(path.join(ROOT, 'supabase/migrations/20261207000000_oyo_6_zones_coverage.sql'), 'utf8');
+  assert.ok(oyoSql.includes('Zone 1 – Very close'));
+  assert.ok(oyoSql.includes('Zone 6 – Extreme'));
+  assert.ok(oyoSql.includes('7000'));
+  assert.ok(oyoSql.includes('General Gas'));
+  assert.ok(oyoSql.includes('Ajibode'));
 });
 
 test('Admin login enforces non-persistent sessions and hides email placeholder', () => {

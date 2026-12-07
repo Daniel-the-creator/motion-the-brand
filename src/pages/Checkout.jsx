@@ -618,7 +618,7 @@ export default function Checkout() {
                 <Truck className="mt-0.5 h-4 w-4 shrink-0" />
                 <div>
                   <p className="text-xs font-semibold uppercase tracking-wider text-white">Delivery / Driver Hub</p>
-                  <p className="mt-1 text-[0.7rem] text-muted">Oyo from ₦1,500 · Lagos, Ogun &amp; Osun ₦6,000</p>
+                  <p className="mt-1 text-[0.7rem] text-muted">Oyo from ₦2,000 · Lagos, Ogun &amp; Osun ₦6,000</p>
                 </div>
               </button>
 

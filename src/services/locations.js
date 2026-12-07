@@ -13,13 +13,17 @@ const stateCache = new Map();
  */
 function buildOfflineFallbackStore() {
   const zones = [
-    { id: 'z-oyo-core', code: 'oyo-core', name: 'Ibadan Core Landmarks', description: 'Close to studio', delivery_fee: 1500, eta_text: '1–2 working days', is_active: true, sort_order: 1 },
-    { id: 'z-oyo-mid', code: 'oyo-mid', name: 'Ibadan Outer Landmarks', description: 'Mid distance', delivery_fee: 3000, eta_text: '2–3 working days', is_active: true, sort_order: 2 },
+    { id: 'z-oyo-1', code: 'oyo-z1', name: 'Zone 1 – Very close', description: 'Apata, Odo Ona', delivery_fee: 2000, eta_text: '1–2 working days', is_active: true, sort_order: 1 },
+    { id: 'z-oyo-2', code: 'oyo-z2', name: 'Zone 2 – Nearby', description: 'Challenge, New Garage, Ring Road, Oluyole Estate, Elebu', delivery_fee: 2500, eta_text: '1–2 working days', is_active: true, sort_order: 2 },
+    { id: 'z-oyo-3', code: 'oyo-z3', name: 'Zone 3 – Moderate', description: 'Dugbe, Molete, Oke Ado, Mokola, Oja Oba', delivery_fee: 4000, eta_text: '2–3 working days', is_active: true, sort_order: 3 },
+    { id: 'z-oyo-4', code: 'oyo-z4', name: 'Zone 4 – Far', description: 'Bodija, UI, Agbowo, Sango, Eleyele, Ologuneru', delivery_fee: 5500, eta_text: '2–3 working days', is_active: true, sort_order: 4 },
+    { id: 'z-oyo-5', code: 'oyo-z5', name: 'Zone 5 – Very far', description: 'Akobo, General Gas, Bashorun, Olodo, Iwo Road', delivery_fee: 6000, eta_text: '2–3 working days', is_active: true, sort_order: 5 },
+    { id: 'z-oyo-6', code: 'oyo-z6', name: 'Zone 6 – Extreme', description: 'Ojoo, Moniya, Akinyele, Apete, Ajibode, Egbeda', delivery_fee: 7000, eta_text: '2–3 working days', is_active: true, sort_order: 6 },
     { id: 'z-sw-hub', code: 'sw-regional', name: 'South-West Driver Hub (Lagos, Ogun & Osun)', description: 'Single designated driver park pickup point per state', delivery_fee: 6000, eta_text: '2–4 working days', is_active: true, sort_order: 7 },
     { id: 'z-inactive', code: 'out-of-coverage', name: 'Delivery on Quote (WhatsApp / Snapchat)', description: 'Quote via WhatsApp or Snapchat', delivery_fee: 0, eta_text: 'Quote via WhatsApp or Snapchat', is_active: false, sort_order: 99 },
   ];
   const states = [
-    { id: 'st-oyo', country: 'Nigeria', name: 'Oyo', code: 'OY', is_active: true, sort_order: 1, default_zone_id: 'z-oyo-core' },
+    { id: 'st-oyo', country: 'Nigeria', name: 'Oyo', code: 'OY', is_active: true, sort_order: 1, default_zone_id: 'z-oyo-1' },
     { id: 'st-lag', country: 'Nigeria', name: 'Lagos', code: 'LA', is_active: true, sort_order: 2, default_zone_id: 'z-sw-hub' },
     { id: 'st-ogn', country: 'Nigeria', name: 'Ogun', code: 'OG', is_active: true, sort_order: 4, default_zone_id: 'z-sw-hub' },
     { id: 'st-osn', country: 'Nigeria', name: 'Osun', code: 'OS', is_active: true, sort_order: 5, default_zone_id: 'z-sw-hub' },
@@ -28,7 +32,7 @@ function buildOfflineFallbackStore() {
     { id: 'st-bor', country: 'Nigeria', name: 'Borno', code: 'BO', is_active: false, sort_order: 27, default_zone_id: 'z-inactive' },
   ];
   const cities = [
-    { id: 'ct-ib', state_id: 'st-oyo', name: 'Ibadan', is_active: true, sort_order: 1, default_zone_id: 'z-oyo-core' },
+    { id: 'ct-ib', state_id: 'st-oyo', name: 'Ibadan', is_active: true, sort_order: 1, default_zone_id: 'z-oyo-1' },
     { id: 'ct-lag-hub', state_id: 'st-lag', name: 'Sango / Abule-Egba (Driver Hub)', is_active: true, sort_order: 0, default_zone_id: 'z-sw-hub' },
     { id: 'ct-ogn-hub', state_id: 'st-ogn', name: 'Abeokuta (Kuto Driver Hub)', is_active: true, sort_order: 0, default_zone_id: 'z-sw-hub' },
     { id: 'ct-osn-hub', state_id: 'st-osn', name: 'Osogbo (Olaiya Driver Hub)', is_active: true, sort_order: 0, default_zone_id: 'z-sw-hub' },
@@ -37,8 +41,8 @@ function buildOfflineFallbackStore() {
     { id: 'ct-mdg', state_id: 'st-bor', name: 'Maiduguri', is_active: false, sort_order: 1, default_zone_id: 'z-inactive' },
   ];
   const lgas = [
-    { id: 'lga-ido', state_id: 'st-oyo', name: 'Ido', is_active: true, default_zone_id: 'z-oyo-core' },
-    { id: 'lga-ibn', state_id: 'st-oyo', name: 'Ibadan North', is_active: true, default_zone_id: 'z-oyo-mid' },
+    { id: 'lga-ido', state_id: 'st-oyo', name: 'Ido', is_active: true, default_zone_id: 'z-oyo-1' },
+    { id: 'lga-ibn', state_id: 'st-oyo', name: 'Ibadan North', is_active: true, default_zone_id: 'z-oyo-4' },
     { id: 'lga-ifa', state_id: 'st-lag', name: 'Ifako-Ijaiye', is_active: true, default_zone_id: 'z-sw-hub' },
     { id: 'lga-abs', state_id: 'st-ogn', name: 'Abeokuta South', is_active: true, default_zone_id: 'z-sw-hub' },
     { id: 'lga-osg', state_id: 'st-osn', name: 'Osogbo', is_active: true, default_zone_id: 'z-sw-hub' },
@@ -57,9 +61,11 @@ function buildOfflineFallbackStore() {
     { city_id: 'ct-mdg', lga_id: 'lga-mdg' },
   ];
   const neighbourhoods = [
-    { id: 'nb-kuo', state_id: 'st-oyo', city_id: 'ct-ib', lga_id: 'lga-ido', zone_id: 'z-oyo-core', name: 'Kuola', delivery_fee: 1500, eta_text: '1–2 working days', is_active: true, sort_order: 10 },
-    { id: 'nb-olo', state_id: 'st-oyo', city_id: 'ct-ib', lga_id: 'lga-ido', zone_id: 'z-oyo-mid', name: 'Ologuneru', delivery_fee: 3000, eta_text: '2–3 working days', is_active: true, sort_order: 20 },
-    { id: 'nb-bod', state_id: 'st-oyo', city_id: 'ct-ib', lga_id: 'lga-ibn', zone_id: 'z-oyo-mid', name: 'Bodija', delivery_fee: 3000, eta_text: '2–3 working days', is_active: true, sort_order: 10 },
+    { id: 'nb-apata', state_id: 'st-oyo', city_id: 'ct-ib', lga_id: 'lga-ido', zone_id: 'z-oyo-1', name: 'Apata', delivery_fee: 2000, eta_text: '1–2 working days', is_active: true, sort_order: 10 },
+    { id: 'nb-elebu', state_id: 'st-oyo', city_id: 'ct-ib', lga_id: 'lga-ido', zone_id: 'z-oyo-2', name: 'Elebu', delivery_fee: 2500, eta_text: '1–2 working days', is_active: true, sort_order: 20 },
+    { id: 'nb-olo', state_id: 'st-oyo', city_id: 'ct-ib', lga_id: 'lga-ido', zone_id: 'z-oyo-4', name: 'Ologuneru', delivery_fee: 5500, eta_text: '2–3 working days', is_active: true, sort_order: 30 },
+    { id: 'nb-apete', state_id: 'st-oyo', city_id: 'ct-ib', lga_id: 'lga-ido', zone_id: 'z-oyo-6', name: 'Apete', delivery_fee: 7000, eta_text: '2–3 working days', is_active: true, sort_order: 40 },
+    { id: 'nb-bod', state_id: 'st-oyo', city_id: 'ct-ib', lga_id: 'lga-ibn', zone_id: 'z-oyo-4', name: 'Bodija', delivery_fee: 5500, eta_text: '2–3 working days', is_active: true, sort_order: 10 },
     { id: 'nb-lag-hub', state_id: 'st-lag', city_id: 'ct-lag-hub', lga_id: 'lga-ifa', zone_id: 'z-sw-hub', name: 'Sango / Abule-Egba Driver Pickup Point', delivery_fee: 6000, eta_text: '2–4 working days', is_active: true, sort_order: 1 },
     { id: 'nb-ogn-hub', state_id: 'st-ogn', city_id: 'ct-ogn-hub', lga_id: 'lga-abs', zone_id: 'z-sw-hub', name: 'Kuto Park Driver Pickup Point', delivery_fee: 6000, eta_text: '2–4 working days', is_active: true, sort_order: 1 },
     { id: 'nb-osn-hub', state_id: 'st-osn', city_id: 'ct-osn-hub', lga_id: 'lga-osg', zone_id: 'z-sw-hub', name: 'Olaiya Park Driver Pickup Point', delivery_fee: 6000, eta_text: '2–4 working days', is_active: true, sort_order: 1 },

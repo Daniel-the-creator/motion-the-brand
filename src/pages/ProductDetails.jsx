@@ -28,7 +28,7 @@ const ACCORDION_ITEMS = [
   {
     id: 'shipping',
     title: 'Checkout & Nationwide Dispatch',
-    body: 'Pay securely online via Paystack (Card, Bank Transfer, or USSD) to receive an instant verified receipt and A4 PDF download. Oyo State delivery starts from ₦1,500; Lagos, Ogun & Osun driver pickup hubs are ₦6,000; other states are on quote via WhatsApp or Snapchat.',
+    body: 'Pay securely online via Paystack (Card, Bank Transfer, or USSD) to receive an instant verified receipt and A4 PDF download. Ibadan Zone 1–6 delivery runs ₦2,000–₦7,000; Lagos, Ogun & Osun driver pickup hubs are ₦6,000; other areas and states are on quote via WhatsApp or Snapchat.',
   },
 ];
 

@@ -10,7 +10,7 @@ const SECTIONS = [
   },
   {
     title: 'Delivery Timelines & Studio Pickup',
-    body: `Studio Pickup (${STUDIO_PICKUP.location}): FREE (₦0, ${STUDIO_PICKUP.eta.toLowerCase()}). Oyo State delivery: 2–3 working days (₦1,500–₦4,000 depending on neighbourhood). Lagos, Ogun & Osun: ₦6,000 via designated inter-state driver pickup hub per state (Sango / Abule-Egba for Lagos, Abeokuta Kuto for Ogun, Osogbo Olaiya for Osun). Other Nigerian states & International orders: Arranged on quote via WhatsApp or Snapchat. FREE automated delivery on orders of ₦150,000+ within active states.`,
+    body: `Studio Pickup (${STUDIO_PICKUP.location}): FREE (₦0, ${STUDIO_PICKUP.eta.toLowerCase()}). Oyo State delivery (Ibadan Zones 1–6): 1–3 working days (₦2,000 Very close · ₦2,500 Nearby · ₦4,000 Moderate · ₦5,500 Far · ₦6,000 Very far · ₦7,000 Extreme; other Oyo areas on quote). Lagos, Ogun & Osun: ₦6,000 via designated inter-state driver pickup hub per state (Sango / Abule-Egba for Lagos, Abeokuta Kuto for Ogun, Osogbo Olaiya for Osun). Other Nigerian states & International orders: Arranged on quote via WhatsApp or Snapchat. FREE automated delivery on orders of ₦150,000+ within active states.`,
   },
   {
     title: 'Return & Exchange Policy',

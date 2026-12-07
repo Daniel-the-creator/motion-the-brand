@@ -7,9 +7,12 @@ export const NIGERIAN_STATES = [
 ];
 
 export const OYO_LANDMARK_ZONES = [
-  { id: 'oyo-core', shortLabel: 'Central Ibadan (Close Landmarks)', fee: 1500 },
-  { id: 'oyo-mid', shortLabel: 'Outer Ibadan (Mid-Distance Landmarks)', fee: 3000 },
-  { id: 'oyo-far', shortLabel: 'Far Landmarks & Other Oyo Towns', fee: 4000 },
+  { id: 'oyo-z1', shortLabel: 'Zone 1 – Very close', fee: 2000 },
+  { id: 'oyo-z2', shortLabel: 'Zone 2 – Nearby', fee: 2500 },
+  { id: 'oyo-z3', shortLabel: 'Zone 3 – Moderate', fee: 4000 },
+  { id: 'oyo-z4', shortLabel: 'Zone 4 – Far', fee: 5500 },
+  { id: 'oyo-z5', shortLabel: 'Zone 5 – Very far', fee: 6000 },
+  { id: 'oyo-z6', shortLabel: 'Zone 6 – Extreme', fee: 7000 },
 ];
 
 export const FREE_SHIPPING_THRESHOLD = 150000;
