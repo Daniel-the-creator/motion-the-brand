@@ -8,7 +8,7 @@ export const SITE = {
 
   // WhatsApp number (07045678882 -> 2347045678882 in international format for wa.me).
   // Can also be overridden with VITE_WHATSAPP_NUMBER in .env
-  whatsappNumber: import.meta.env.VITE_WHATSAPP_NUMBER || '2347045678882',
+  whatsappNumber: import.meta.env?.VITE_WHATSAPP_NUMBER || '2347045678882',
 
   currency: { code: 'NGN', symbol: '₦', locale: 'en-NG' },
 
@@ -31,13 +31,13 @@ export const SITE = {
   // Authorized admin credentials (can also be overridden via VITE_ADMIN_EMAIL / VITE_ADMIN_PASSWORD in .env)
   admin: {
     emails: [
-      (import.meta.env.VITE_ADMIN_EMAIL || 'danielilesanmi@gmail.com').toLowerCase(),
+      (import.meta.env?.VITE_ADMIN_EMAIL || 'danielilesanmi@gmail.com').toLowerCase(),
       'danielilesanmi@gmail.com',
       'danieililesanmi@gmail.com',
       'danielilesanmi04@gmail.com',
       'danieililesanmi04@gmail.com',
       'admin@motion.com',
     ],
-    defaultPassword: import.meta.env.VITE_ADMIN_PASSWORD || 'MotionAdmin2026!',
+    defaultPassword: import.meta.env?.VITE_ADMIN_PASSWORD || 'MotionAdmin2026!',
   },
 };

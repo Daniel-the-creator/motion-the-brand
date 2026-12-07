@@ -7,6 +7,7 @@ import {
   ArrowLeft,
   Check,
   CheckCircle2,
+  Copy,
   CreditCard,
   Loader2,
   Lock,
@@ -37,7 +38,7 @@ import {
   saveRecentReceiptRef,
   validateDiscountCode,
 } from '../services/api';
-import { checkoutViaWhatsApp } from '../utils/whatsapp';
+import { buildDeliveryQuoteMessage, buildWhatsAppUrl, checkoutViaWhatsApp } from '../utils/whatsapp';
 import SafeImage from '../components/ui/SafeImage';
 import Button from '../components/ui/Button';
 import { EmptyState } from '../components/ui/States';
@@ -124,35 +125,6 @@ export default function Checkout() {
       .then((res) => {
         if (cancelled) return;
         setStateHierarchy(res);
-
-        // If an active state has a single active Driver Pickup Hub (e.g., Lagos, Ogun, Osun at ₦6,000),
-        // pre-select its 1 active City -> LGA -> Driver Pickup Hub automatically while leaving Oyo selectable.
-        const stObj = statesList.find((s) => s.id === delivery.stateId);
-        if (stObj?.is_active) {
-          const activeCities = (res.cities || []).filter((c) => c.is_active !== false);
-          if (activeCities.length === 1) {
-            const onlyCity = activeCities[0];
-            const linkedIds = new Set(
-              (res.cityLgas || []).filter((cl) => cl.city_id === onlyCity.id).map((cl) => cl.lga_id),
-            );
-            const cityLgas = (res.lgas || []).filter(
-              (l) => l.is_active !== false && (linkedIds.size === 0 || linkedIds.has(l.id)),
-            );
-            if (cityLgas.length === 1) {
-              const onlyLga = cityLgas[0];
-              const activeAreas = (res.neighbourhoods || []).filter(
-                (n) => n.city_id === onlyCity.id && n.lga_id === onlyLga.id && n.is_active !== false,
-              );
-              if (activeAreas.length === 1) {
-                setDelivery((d) =>
-                  d.stateId === delivery.stateId && !d.cityId
-                    ? { ...d, cityId: onlyCity.id, lgaId: onlyLga.id, neighbourhoodId: activeAreas[0].id }
-                    : d,
-                );
-              }
-            }
-          }
-        }
       })
       .catch((err) => {
         if (cancelled) return;
@@ -164,23 +136,27 @@ export default function Checkout() {
     return () => {
       cancelled = true;
     };
-  }, [delivery.stateId, delivery.country, statesList]);
+  }, [delivery.stateId, delivery.country]);
 
   const selectedState = useMemo(
     () => statesList.find((s) => s.id === delivery.stateId) || null,
     [statesList, delivery.stateId],
   );
-  const visibleCities = useMemo(() => {
-    const activeOnly = stateHierarchy.cities.filter((c) => c.is_active !== false);
-    return selectedState?.is_active && activeOnly.length > 0 ? activeOnly : stateHierarchy.cities;
-  }, [stateHierarchy.cities, selectedState]);
+  // Show ALL cities in the selected state (active options listed first; inactive locations remain selectable as "On Quote")
+  const visibleCities = useMemo(
+    () =>
+      [...stateHierarchy.cities].sort(
+        (a, b) => Number(b.is_active !== false) - Number(a.is_active !== false),
+      ),
+    [stateHierarchy.cities],
+  );
 
   const selectedCity = useMemo(
     () => stateHierarchy.cities.find((c) => c.id === delivery.cityId) || null,
     [stateHierarchy.cities, delivery.cityId],
   );
 
-  // Filter LGAs strictly linked to the selected City (show active LGAs when active hubs exist)
+  // Show ALL LGAs belonging to the selected City (active first; inactive LGAs remain selectable as "On Quote")
   const filteredLgas = useMemo(() => {
     if (!delivery.cityId) return [];
     const linkedIds = new Set(
@@ -191,24 +167,26 @@ export default function Checkout() {
     const matching = linkedIds.size === 0
       ? stateHierarchy.lgas
       : stateHierarchy.lgas.filter((l) => linkedIds.has(l.id));
-    const activeOnly = matching.filter((l) => l.is_active !== false);
-    return selectedCity?.is_active && activeOnly.length > 0 ? activeOnly : matching;
-  }, [delivery.cityId, stateHierarchy.cityLgas, stateHierarchy.lgas, selectedCity]);
+    return [...matching].sort(
+      (a, b) => Number(b.is_active !== false) - Number(a.is_active !== false),
+    );
+  }, [delivery.cityId, stateHierarchy.cityLgas, stateHierarchy.lgas]);
 
   const selectedLga = useMemo(
     () => filteredLgas.find((l) => l.id === delivery.lgaId) || null,
     [filteredLgas, delivery.lgaId],
   );
 
-  // Filter neighbourhoods strictly belonging to selected City & LGA
+  // Show ALL neighbourhoods belonging to the selected City & LGA (active with price first; inactive as "On Quote")
   const filteredNeighbourhoods = useMemo(() => {
     if (!delivery.cityId || !delivery.lgaId) return [];
     const matching = stateHierarchy.neighbourhoods.filter(
       (n) => n.city_id === delivery.cityId && n.lga_id === delivery.lgaId,
     );
-    const activeOnly = matching.filter((n) => n.is_active !== false);
-    return selectedLga?.is_active && activeOnly.length > 0 ? activeOnly : matching;
-  }, [delivery.cityId, delivery.lgaId, stateHierarchy.neighbourhoods, selectedLga]);
+    return [...matching].sort(
+      (a, b) => Number(b.is_active !== false) - Number(a.is_active !== false),
+    );
+  }, [delivery.cityId, delivery.lgaId, stateHierarchy.neighbourhoods]);
 
   const selectedNeighbourhood = useMemo(
     () => filteredNeighbourhoods.find((n) => n.id === delivery.neighbourhoodId) || null,
@@ -274,6 +252,77 @@ export default function Checkout() {
   const deliveryFee = pricing.fee;
   const discountAmount = appliedPromo ? Number(appliedPromo.discount_amount || 0) : 0;
   const finalTotal = Math.max(0, effectiveSubtotal + deliveryFee - discountAmount);
+
+  const quoteLocation = useMemo(
+    () => ({
+      country: delivery.country,
+      state: selectedState?.name || '',
+      city: selectedCity?.name || '',
+      lga: selectedLga?.name || '',
+      neighbourhood: delivery.isUnlistedNeighbourhood
+        ? delivery.unlistedNeighbourhood.trim()
+        : selectedNeighbourhood?.name || '',
+      nearestBusStop: delivery.nearestBusStop.trim(),
+      address: delivery.address.trim(),
+      instructions: delivery.instructions.trim(),
+    }),
+    [
+      delivery.country,
+      delivery.isUnlistedNeighbourhood,
+      delivery.unlistedNeighbourhood,
+      delivery.nearestBusStop,
+      delivery.address,
+      delivery.instructions,
+      selectedState,
+      selectedCity,
+      selectedLga,
+      selectedNeighbourhood,
+    ],
+  );
+
+  const quoteMessage = useMemo(
+    () =>
+      buildDeliveryQuoteMessage({
+        items: enrichedItems,
+        subtotal: effectiveSubtotal,
+        discountAmount,
+        discountCode: appliedPromo?.code || '',
+        customer: {
+          fullName: customer.fullName.trim(),
+          phone: customer.phone.trim(),
+          email: customer.email.trim(),
+        },
+        location: quoteLocation,
+      }),
+    [enrichedItems, effectiveSubtotal, discountAmount, appliedPromo, customer, quoteLocation],
+  );
+
+  const customDoorstepQuoteMessage = useMemo(
+    () =>
+      buildDeliveryQuoteMessage({
+        items: enrichedItems,
+        subtotal: effectiveSubtotal,
+        discountAmount,
+        discountCode: appliedPromo?.code || '',
+        customer: {
+          fullName: customer.fullName.trim(),
+          phone: customer.phone.trim(),
+          email: customer.email.trim(),
+        },
+        location: quoteLocation,
+        customDoorstep: true,
+      }),
+    [enrichedItems, effectiveSubtotal, discountAmount, appliedPromo, customer, quoteLocation],
+  );
+
+  const copyQuoteToClipboard = (msg, sourceLabel = 'Snapchat') => {
+    try {
+      navigator.clipboard?.writeText(msg);
+      toast(`Order & delivery details copied for ${sourceLabel}`);
+    } catch {
+      toast('Select and copy your order details from the summary if clipboard is blocked', 'info');
+    }
+  };
 
   // Re-clear applied discount if cart drops to 0
   useEffect(() => {
@@ -788,7 +837,11 @@ export default function Checkout() {
                       options={visibleCities.map((c) => ({
                         value: c.id,
                         label: c.name,
-                        badge: c.is_active ? undefined : 'On Quote',
+                        badge: c.is_active
+                          ? selectedState?.name !== 'Oyo' && c.default_zone?.delivery_fee
+                            ? `Hub · ${formatPrice(c.default_zone.delivery_fee)}`
+                            : 'Active'
+                          : 'On Quote',
                         muted: !c.is_active,
                       }))}
                       onChange={(nextCityId) => {
@@ -994,9 +1047,7 @@ export default function Checkout() {
                       </p>
                       <div className="flex flex-wrap gap-2 pt-1">
                         <a
-                          href={`https://wa.me/${SITE.whatsappNumber}?text=${encodeURIComponent(
-                            `Hi MOTION, I want a custom doorstep delivery quote to ${selectedState.name}.`,
-                          )}`}
+                          href={buildWhatsAppUrl(customDoorstepQuoteMessage)}
                           target="_blank"
                           rel="noreferrer"
                           className="inline-flex items-center gap-1.5 border border-line bg-ink px-3 py-1.5 text-[0.65rem] uppercase tracking-wider text-white hover:border-white"
@@ -1007,10 +1058,18 @@ export default function Checkout() {
                           href={SITE.social.snapchat}
                           target="_blank"
                           rel="noreferrer"
+                          onClick={() => copyQuoteToClipboard(customDoorstepQuoteMessage, 'Snapchat')}
                           className="inline-flex items-center gap-1.5 border border-line bg-ink px-3 py-1.5 text-[0.65rem] uppercase tracking-wider text-white hover:border-white"
                         >
                           Snapchat (@diles_22)
                         </a>
+                        <button
+                          type="button"
+                          onClick={() => copyQuoteToClipboard(customDoorstepQuoteMessage, 'paste')}
+                          className="inline-flex items-center gap-1.5 border border-line bg-ink px-3 py-1.5 text-[0.65rem] uppercase tracking-wider text-muted hover:border-white hover:text-white"
+                        >
+                          <Copy className="h-3.5 w-3.5" /> Copy Details
+                        </button>
                       </div>
                     </div>
                   )}
@@ -1027,17 +1086,7 @@ export default function Checkout() {
                       </div>
                       <div className="flex flex-wrap gap-2.5">
                         <a
-                          href={`https://wa.me/${SITE.whatsappNumber}?text=${encodeURIComponent(
-                            `Hi MOTION, I want a delivery quote to ${[
-                              delivery.unlistedNeighbourhood || selectedNeighbourhood?.name,
-                              selectedLga?.name,
-                              selectedCity?.name,
-                              selectedState?.name,
-                              delivery.country,
-                            ]
-                              .filter(Boolean)
-                              .join(', ')}.`,
-                          )}`}
+                          href={buildWhatsAppUrl(quoteMessage)}
                           target="_blank"
                           rel="noreferrer"
                           className="inline-flex items-center gap-1.5 border border-white bg-white px-3.5 py-2 text-[0.65rem] font-semibold uppercase tracking-wider text-ink hover:bg-accent"
@@ -1048,10 +1097,18 @@ export default function Checkout() {
                           href={SITE.social.snapchat}
                           target="_blank"
                           rel="noreferrer"
+                          onClick={() => copyQuoteToClipboard(quoteMessage, 'Snapchat')}
                           className="inline-flex items-center gap-1.5 border border-white bg-ink px-3.5 py-2 text-[0.65rem] font-semibold uppercase tracking-wider text-white hover:bg-surface"
                         >
                           Text on Snapchat (@diles_22)
                         </a>
+                        <button
+                          type="button"
+                          onClick={() => copyQuoteToClipboard(quoteMessage, 'Snapchat / chat')}
+                          className="inline-flex items-center gap-1.5 border border-line bg-ink px-3.5 py-2 text-[0.65rem] uppercase tracking-wider text-white hover:border-white"
+                        >
+                          <Copy className="h-3.5 w-3.5" /> Copy Order Details
+                        </button>
                         <button
                           type="button"
                           onClick={() => {
@@ -1304,7 +1361,14 @@ export default function Checkout() {
             <div className="mt-4 border-t border-line pt-4 text-center">
               <button
                 type="button"
-                onClick={() => checkoutViaWhatsApp(items)}
+                onClick={() => {
+                  const hasLocation = quoteLocation.state || quoteLocation.address;
+                  if (hasLocation) {
+                    window.location.href = buildWhatsAppUrl(quoteMessage);
+                  } else {
+                    checkoutViaWhatsApp(enrichedItems);
+                  }
+                }}
                 className="text-[0.65rem] uppercase tracking-[0.2em] text-muted underline hover:text-white"
               >
                 Need help? Order via WhatsApp Concierge instead

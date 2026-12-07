@@ -11,6 +11,7 @@ import {
   resolveLocationPricing,
 } from '../src/config/shipping.js';
 import { generateReceiptPdf, getReceiptFilename } from '../src/utils/receiptPdf.js';
+import { buildDeliveryQuoteMessage, buildWhatsAppUrl } from '../src/utils/whatsapp.js';
 
 const ROOT = process.cwd();
 
@@ -328,5 +329,36 @@ test('Admin login enforces non-persistent sessions and hides email placeholder',
   const adminSrc = fs.readFileSync(path.join(ROOT, 'src/pages/Admin.jsx'), 'utf8');
   assert.equal(adminSrc.includes('placeholder="danielilesanmi@gmail.com"'), false);
   assert.ok(adminSrc.includes('placeholder="Enter admin email"'));
+});
+
+test('Delivery quote message includes full cart items, subtotal, and entered destination', () => {
+  const msg = buildDeliveryQuoteMessage({
+    items: [
+      { name: 'PLAIN TSHIRTS', size: 'L', color: 'Black', quantity: 2, livePrice: 6000 },
+    ],
+    subtotal: 12000,
+    customer: { fullName: 'Chidi Okonkwo', phone: '08012345678', email: 'chidi@example.com' },
+    location: {
+      country: 'Nigeria',
+      state: 'FCT - Abuja',
+      city: 'Abuja',
+      lga: 'AMAC',
+      neighbourhood: 'Wuse II',
+      nearestBusStop: 'Banex Junction',
+      address: '12 Aminu Kano Crescent',
+    },
+  });
+  assert.ok(msg.includes('PLAIN TSHIRTS'));
+  assert.ok(msg.includes('Size: L'));
+  assert.ok(msg.includes('Colour: Black'));
+  assert.ok(msg.includes('Quantity: 2'));
+  assert.ok(msg.includes('12,000'));
+  assert.ok(msg.includes('FCT - Abuja'));
+  assert.ok(msg.includes('Banex Junction'));
+  assert.ok(msg.includes('12 Aminu Kano Crescent'));
+
+  const url = buildWhatsAppUrl(msg);
+  assert.ok(url.startsWith('https://wa.me/234'));
+  assert.ok(decodeURIComponent(url).includes('PLAIN TSHIRTS'));
 });
 

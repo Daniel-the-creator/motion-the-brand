@@ -243,9 +243,15 @@ async function runE2E() {
         } else if (url.includes('/rest/v1/delivery_cities')) {
           const stFilter = u.searchParams.get('state_id') || '';
           if (stFilter.includes('st-oyo')) {
-            restBody = [{ id: 'ct-ib', state_id: 'st-oyo', name: 'Ibadan', is_active: true, sort_order: 1, default_zone: null }];
+            restBody = [
+              { id: 'ct-ib', state_id: 'st-oyo', name: 'Ibadan', is_active: true, sort_order: 1, default_zone: null },
+              { id: 'ct-ogb', state_id: 'st-oyo', name: 'Ogbomoso', is_active: false, sort_order: 2, default_zone: null },
+            ];
           } else if (stFilter.includes('st-lag')) {
-            restBody = [{ id: 'ct-lag-hub', state_id: 'st-lag', name: 'Sango / Abule-Egba (Driver Hub)', is_active: true, sort_order: 0, default_zone: null }];
+            restBody = [
+              { id: 'ct-lag-hub', state_id: 'st-lag', name: 'Sango / Abule-Egba (Driver Hub)', is_active: true, sort_order: 0, default_zone: { id: 'z-sw', name: 'South-West Driver Hub', delivery_fee: 6000, eta_text: '2–4 working days', is_active: true } },
+              { id: 'ct-lek', state_id: 'st-lag', name: 'Lekki & Ajah', is_active: false, sort_order: 3, default_zone: null },
+            ];
           } else if (stFilter.includes('st-ogn')) {
             restBody = [{ id: 'ct-ogn-hub', state_id: 'st-ogn', name: 'Abeokuta (Kuto Driver Hub)', is_active: true, sort_order: 0, default_zone: null }];
           } else if (stFilter.includes('st-osn')) {
@@ -254,9 +260,15 @@ async function runE2E() {
         } else if (url.includes('/rest/v1/delivery_lgas')) {
           const stFilter = u.searchParams.get('state_id') || '';
           if (stFilter.includes('st-oyo')) {
-            restBody = [{ id: 'lga-ido', state_id: 'st-oyo', name: 'Ido', is_active: true, default_zone: null }];
+            restBody = [
+              { id: 'lga-ido', state_id: 'st-oyo', name: 'Ido', is_active: true, default_zone: null },
+              { id: 'lga-ogbn', state_id: 'st-oyo', name: 'Ogbomoso North', is_active: false, default_zone: null },
+            ];
           } else if (stFilter.includes('st-lag')) {
-            restBody = [{ id: 'lga-ifa', state_id: 'st-lag', name: 'Ifako-Ijaiye', is_active: true, default_zone: null }];
+            restBody = [
+              { id: 'lga-ifa', state_id: 'st-lag', name: 'Ifako-Ijaiye', is_active: true, default_zone: null },
+              { id: 'lga-eti', state_id: 'st-lag', name: 'Eti-Osa', is_active: false, default_zone: null },
+            ];
           } else if (stFilter.includes('st-ogn')) {
             restBody = [{ id: 'lga-abs', state_id: 'st-ogn', name: 'Abeokuta South', is_active: true, default_zone: null }];
           } else if (stFilter.includes('st-osn')) {
@@ -265,7 +277,9 @@ async function runE2E() {
         } else if (url.includes('/rest/v1/delivery_city_lgas')) {
           restBody = [
             { city_id: 'ct-ib', lga_id: 'lga-ido' },
+            { city_id: 'ct-ogb', lga_id: 'lga-ogbn' },
             { city_id: 'ct-lag-hub', lga_id: 'lga-ifa' },
+            { city_id: 'ct-lek', lga_id: 'lga-eti' },
             { city_id: 'ct-ogn-hub', lga_id: 'lga-abs' },
             { city_id: 'ct-osn-hub', lga_id: 'lga-osg' },
           ];
@@ -276,10 +290,12 @@ async function runE2E() {
               { id: 'nb-apata', state_id: 'st-oyo', city_id: 'ct-ib', lga_id: 'lga-ido', name: 'Apata', delivery_fee: 2000, eta_text: '1–2 working days', is_active: true, zone: { id: 'z-1', name: 'Zone 1 – Very close', delivery_fee: 2000, eta_text: '1–2 working days', is_active: true } },
               { id: 'nb-olo', state_id: 'st-oyo', city_id: 'ct-ib', lga_id: 'lga-ido', name: 'Ologuneru', delivery_fee: 5500, eta_text: '2–3 working days', is_active: true, zone: { id: 'z-4', name: 'Zone 4 – Far', delivery_fee: 5500, eta_text: '2–3 working days', is_active: true } },
               { id: 'nb-apete', state_id: 'st-oyo', city_id: 'ct-ib', lga_id: 'lga-ido', name: 'Apete', delivery_fee: 7000, eta_text: '2–3 working days', is_active: true, zone: { id: 'z-6', name: 'Zone 6 – Extreme', delivery_fee: 7000, eta_text: '2–3 working days', is_active: true } },
+              { id: 'nb-takie', state_id: 'st-oyo', city_id: 'ct-ogb', lga_id: 'lga-ogbn', name: 'Takie', delivery_fee: null, eta_text: 'Quote via WhatsApp or Snapchat', is_active: false, zone: null },
             ];
           } else if (stFilter.includes('st-lag')) {
             restBody = [
               { id: 'nb-lag-hub', state_id: 'st-lag', city_id: 'ct-lag-hub', lga_id: 'lga-ifa', name: 'Sango / Abule-Egba Driver Pickup Point', delivery_fee: 6000, eta_text: '2–4 working days', is_active: true, zone: { id: 'z-sw', name: 'South-West Driver Hub', delivery_fee: 6000, eta_text: '2–4 working days', is_active: true } },
+              { id: 'nb-lek-p1', state_id: 'st-lag', city_id: 'ct-lek', lga_id: 'lga-eti', name: 'Lekki Phase 1', delivery_fee: null, eta_text: 'Quote via WhatsApp or Snapchat', is_active: false, zone: null },
             ];
           } else if (stFilter.includes('st-ogn')) {
             restBody = [
@@ -476,18 +492,31 @@ async function runE2E() {
       await sleep(200);
     };
 
-    // On-Quote check for states outside Oyo/Lagos/Ogun/Osun (WhatsApp + Snapchat links)
+    // On-Quote check for states outside Oyo/Lagos/Ogun/Osun (WhatsApp + Snapchat links with item & destination details)
     await selectOption('#checkout-state', 'FCT - Abuja');
-    const showsQuoteBanner = await cdp.evaluate(`
-      document.body.innerText.toLowerCase().includes("delivery on quote") &&
-      document.body.innerText.toLowerCase().includes("whatsapp") &&
-      document.body.innerText.toLowerCase().includes("snapchat")
+    const quoteCheck = await cdp.evaluate(`
+      (() => {
+        const text = document.body.innerText.toLowerCase();
+        const waLink = Array.from(document.querySelectorAll('a')).find(a => a.href.includes('wa.me'));
+        const decodedWa = waLink ? decodeURIComponent(waLink.href) : '';
+        return {
+          hasBanner: text.includes('delivery on quote') && text.includes('whatsapp') && text.includes('snapchat'),
+          hasOrderItemInWa: decodedWa.includes('ORDER ITEMS') && decodedWa.includes('Quantity: 2') && decodedWa.includes('FCT - Abuja'),
+        };
+      })()
     `);
-    assert.equal(showsQuoteBanner, true, 'Selecting a non-active state must clearly display WhatsApp/Snapchat quote option');
-    console.log('✓ Delivery-on-quote notice (WhatsApp & Snapchat) verified for FCT - Abuja');
+    assert.equal(quoteCheck.hasBanner, true, 'Selecting a non-active state must clearly display WhatsApp/Snapchat quote option');
+    assert.equal(quoteCheck.hasOrderItemInWa, true, 'WhatsApp quote link must include ordered items, quantities, and destination state');
+    console.log('✓ Delivery-on-quote notice (WhatsApp & Snapchat) verified with full item & destination payload for FCT - Abuja');
 
-    // Select Oyo -> Ibadan -> Ido -> Apata (₦2,000) vs Ologuneru (₦5,500) vs Apete (₦7,000), then switch to Lagos Driver Hub (₦6,000)
+    // Select Oyo -> verify On-Quote city (Ogbomoso) stays visible alongside Ibadan, then test Apata / Ologuneru / Apete
     await selectOption('#checkout-state', 'Oyo');
+    await selectOption('#checkout-city', 'Ogbomoso');
+    await selectOption('#checkout-lga', 'Ogbomoso North');
+    await selectOption('#checkout-neighbourhood', 'Takie');
+    const ogbQuote = await cdp.evaluate('document.body.innerText.toLowerCase().includes("delivery on quote")');
+    assert.equal(ogbQuote, true, 'Ogbomoso must stay selectable as On Quote under Oyo');
+
     await selectOption('#checkout-city', 'Ibadan');
     await selectOption('#checkout-lga', 'Ido');
     await selectOption('#checkout-neighbourhood', 'Apata');
@@ -497,20 +526,30 @@ async function runE2E() {
     await selectOption('#checkout-neighbourhood', 'Apete');
     assert.equal(await cdp.evaluate('document.body.innerText.includes("₦7,000")'), true, 'Apete should display ₦7,000 within same Ido LGA');
 
-    // Change State to Lagos -> automatically clears Oyo and selects the single Sango / Abule-Egba Driver Hub (₦6,000)
+    // Change State to Lagos -> verify On-Quote cities (Lekki & Ajah) stay selectable AND Driver Hub (₦6,000) works
     await selectOption('#checkout-state', 'Lagos');
-    let lagosHubActive = false;
-    for (let i = 0; i < 25; i++) {
-      lagosHubActive = await cdp.evaluate(`
-        document.body.innerText.includes("Sango / Abule-Egba Driver Pickup Point") &&
-        document.body.innerText.includes("₦6,000") &&
-        !document.body.innerText.includes("Apete")
-      `);
-      if (lagosHubActive) break;
-      await sleep(120);
-    }
-    assert.equal(lagosHubActive, true, 'Selecting Lagos should auto-select the single ₦6,000 Sango Driver Hub');
-    console.log('✓ Oyo intra-LGA tiered pricing & Lagos single ₦6,000 Sango Driver Hub verified');
+    await selectOption('#checkout-city', 'Lekki & Ajah');
+    await selectOption('#checkout-lga', 'Eti-Osa');
+    await selectOption('#checkout-neighbourhood', 'Lekki Phase 1');
+    const lekkiQuoteWa = await cdp.evaluate(`
+      (() => {
+        const wa = Array.from(document.querySelectorAll('a')).find(a => a.href.includes('wa.me'));
+        const decoded = wa ? decodeURIComponent(wa.href) : '';
+        return decoded.includes('Lekki Phase 1') && decoded.includes('ORDER ITEMS');
+      })()
+    `);
+    assert.equal(lekkiQuoteWa, true, 'Selecting On-Quote Lekki Phase 1 must include exact area + items in WhatsApp quote');
+
+    await selectOption('#checkout-city', 'Sango / Abule-Egba (Driver Hub)');
+    await selectOption('#checkout-lga', 'Ifako-Ijaiye');
+    await selectOption('#checkout-neighbourhood', 'Sango / Abule-Egba Driver Pickup Point');
+    const lagosHubActive = await cdp.evaluate(`
+      document.body.innerText.includes("Sango / Abule-Egba Driver Pickup Point") &&
+      document.body.innerText.includes("₦6,000") &&
+      !document.body.innerText.includes("Apete")
+    `);
+    assert.equal(lagosHubActive, true, 'Selecting Sango Driver Hub should display ₦6,000 fee');
+    console.log('✓ All Oyo/Lagos On-Quote cities remain selectable alongside Ibadan Zones 1–6 & Lagos ₦6,000 Driver Hub');
 
     // Fill Customer Info + Nearest Bus Stop (text input) + Full House Address
     await cdp.evaluate(`
@@ -532,8 +571,10 @@ async function runE2E() {
     assert.equal(await cdp.evaluate('document.querySelector("#checkout-bus-stop")?.tagName'), 'INPUT', 'Nearest Bus Stop must be a free-text INPUT, not a dropdown');
     await sleep(150);
     await cdp.evaluate(`document.querySelector('form button[type="submit"]')?.click()`);
-    for (let i = 0; i < 40; i++) {
-      if (await cdp.evaluate('window.location.pathname.includes("/receipt/ORD-0001")')) break;
+    let receiptReady = false;
+    for (let i = 0; i < 45; i++) {
+      receiptReady = await cdp.evaluate('window.location.pathname.includes("/receipt/ORD-0001") && document.body.innerText.toLowerCase().includes("payment successful") && document.body.innerText.includes("MTN-E2E-PAID-001")');
+      if (receiptReady) break;
       await sleep(150);
     }
     assert.ok(initRequestCaptured, 'initialize-payment Edge Function should be invoked');
@@ -545,8 +586,6 @@ async function runE2E() {
     assert.equal(initRequestCaptured.delivery.neighbourhoodId, 'nb-lag-hub');
     assert.equal(initRequestCaptured.delivery.nearestBusStop, 'Sango Garage');
     assert.equal(initRequestCaptured.items[0].quantity, 2);
-
-    const receiptReady = await cdp.evaluate('document.body.innerText.toLowerCase().includes("payment successful") && document.body.innerText.includes("MTN-E2E-PAID-001")');
     assert.equal(receiptReady, true, 'Verified callback should land on receipt page with PAYMENT SUCCESSFUL');
 
     // Verify cart was cleared after verified payment

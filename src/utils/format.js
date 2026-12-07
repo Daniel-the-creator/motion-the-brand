@@ -1,4 +1,4 @@
-import { SITE } from '../config/site';
+import { SITE } from '../config/site.js';
 
 /** 25000 -> "₦25,000" */
 export function formatPrice(amount) {

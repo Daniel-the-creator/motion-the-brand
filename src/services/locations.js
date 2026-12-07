@@ -33,7 +33,9 @@ function buildOfflineFallbackStore() {
   ];
   const cities = [
     { id: 'ct-ib', state_id: 'st-oyo', name: 'Ibadan', is_active: true, sort_order: 1, default_zone_id: 'z-oyo-1' },
+    { id: 'ct-ogb', state_id: 'st-oyo', name: 'Ogbomoso', is_active: false, sort_order: 2, default_zone_id: 'z-inactive' },
     { id: 'ct-lag-hub', state_id: 'st-lag', name: 'Sango / Abule-Egba (Driver Hub)', is_active: true, sort_order: 0, default_zone_id: 'z-sw-hub' },
+    { id: 'ct-lek', state_id: 'st-lag', name: 'Lekki & Ajah', is_active: false, sort_order: 3, default_zone_id: 'z-inactive' },
     { id: 'ct-ogn-hub', state_id: 'st-ogn', name: 'Abeokuta (Kuto Driver Hub)', is_active: true, sort_order: 0, default_zone_id: 'z-sw-hub' },
     { id: 'ct-osn-hub', state_id: 'st-osn', name: 'Osogbo (Olaiya Driver Hub)', is_active: true, sort_order: 0, default_zone_id: 'z-sw-hub' },
     { id: 'ct-abj', state_id: 'st-fct', name: 'Abuja', is_active: false, sort_order: 1, default_zone_id: 'z-inactive' },
@@ -43,7 +45,9 @@ function buildOfflineFallbackStore() {
   const lgas = [
     { id: 'lga-ido', state_id: 'st-oyo', name: 'Ido', is_active: true, default_zone_id: 'z-oyo-1' },
     { id: 'lga-ibn', state_id: 'st-oyo', name: 'Ibadan North', is_active: true, default_zone_id: 'z-oyo-4' },
+    { id: 'lga-ogbn', state_id: 'st-oyo', name: 'Ogbomoso North', is_active: false, default_zone_id: 'z-inactive' },
     { id: 'lga-ifa', state_id: 'st-lag', name: 'Ifako-Ijaiye', is_active: true, default_zone_id: 'z-sw-hub' },
+    { id: 'lga-eti', state_id: 'st-lag', name: 'Eti-Osa', is_active: false, default_zone_id: 'z-inactive' },
     { id: 'lga-abs', state_id: 'st-ogn', name: 'Abeokuta South', is_active: true, default_zone_id: 'z-sw-hub' },
     { id: 'lga-osg', state_id: 'st-osn', name: 'Osogbo', is_active: true, default_zone_id: 'z-sw-hub' },
     { id: 'lga-amac', state_id: 'st-fct', name: 'Abuja Municipal Area Council (AMAC)', is_active: false, default_zone_id: 'z-inactive' },
@@ -53,7 +57,9 @@ function buildOfflineFallbackStore() {
   const cityLgas = [
     { city_id: 'ct-ib', lga_id: 'lga-ido' },
     { city_id: 'ct-ib', lga_id: 'lga-ibn' },
+    { city_id: 'ct-ogb', lga_id: 'lga-ogbn' },
     { city_id: 'ct-lag-hub', lga_id: 'lga-ifa' },
+    { city_id: 'ct-lek', lga_id: 'lga-eti' },
     { city_id: 'ct-ogn-hub', lga_id: 'lga-abs' },
     { city_id: 'ct-osn-hub', lga_id: 'lga-osg' },
     { city_id: 'ct-abj', lga_id: 'lga-amac' },
@@ -66,7 +72,9 @@ function buildOfflineFallbackStore() {
     { id: 'nb-olo', state_id: 'st-oyo', city_id: 'ct-ib', lga_id: 'lga-ido', zone_id: 'z-oyo-4', name: 'Ologuneru', delivery_fee: 5500, eta_text: '2–3 working days', is_active: true, sort_order: 30 },
     { id: 'nb-apete', state_id: 'st-oyo', city_id: 'ct-ib', lga_id: 'lga-ido', zone_id: 'z-oyo-6', name: 'Apete', delivery_fee: 7000, eta_text: '2–3 working days', is_active: true, sort_order: 40 },
     { id: 'nb-bod', state_id: 'st-oyo', city_id: 'ct-ib', lga_id: 'lga-ibn', zone_id: 'z-oyo-4', name: 'Bodija', delivery_fee: 5500, eta_text: '2–3 working days', is_active: true, sort_order: 10 },
+    { id: 'nb-takie', state_id: 'st-oyo', city_id: 'ct-ogb', lga_id: 'lga-ogbn', zone_id: 'z-inactive', name: 'Takie', delivery_fee: null, eta_text: 'Quote via WhatsApp or Snapchat', is_active: false, sort_order: 10 },
     { id: 'nb-lag-hub', state_id: 'st-lag', city_id: 'ct-lag-hub', lga_id: 'lga-ifa', zone_id: 'z-sw-hub', name: 'Sango / Abule-Egba Driver Pickup Point', delivery_fee: 6000, eta_text: '2–4 working days', is_active: true, sort_order: 1 },
+    { id: 'nb-lek-p1', state_id: 'st-lag', city_id: 'ct-lek', lga_id: 'lga-eti', zone_id: 'z-inactive', name: 'Lekki Phase 1', delivery_fee: null, eta_text: 'Quote via WhatsApp or Snapchat', is_active: false, sort_order: 10 },
     { id: 'nb-ogn-hub', state_id: 'st-ogn', city_id: 'ct-ogn-hub', lga_id: 'lga-abs', zone_id: 'z-sw-hub', name: 'Kuto Park Driver Pickup Point', delivery_fee: 6000, eta_text: '2–4 working days', is_active: true, sort_order: 1 },
     { id: 'nb-osn-hub', state_id: 'st-osn', city_id: 'ct-osn-hub', lga_id: 'lga-osg', zone_id: 'z-sw-hub', name: 'Olaiya Park Driver Pickup Point', delivery_fee: 6000, eta_text: '2–4 working days', is_active: true, sort_order: 1 },
   ];

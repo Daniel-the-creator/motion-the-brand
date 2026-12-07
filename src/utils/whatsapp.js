@@ -1,21 +1,25 @@
-import { SITE } from '../config/site';
-import { formatPrice } from './format';
+import { SITE } from '../config/site.js';
+import { formatPrice } from './format.js';
 
-/** Builds the plain-text order message from cart items. */
-export function buildOrderMessage(items) {
-  const total = items.reduce((s, i) => s + i.price * i.quantity, 0);
-  const lines = items.map((item, idx) => {
+function formatOrderItemLines(items = []) {
+  return items.map((item, idx) => {
+    const unitPrice = Number(item.livePrice ?? item.price ?? 0);
     const parts = [`${idx + 1}. ${item.name}`];
     if (item.isBooking) {
       parts.push(`   Type: LIMITED PRE-ORDER BOOKING (Closes ${item.bookingDeadline || 'Dec 15'})`);
     }
     if (item.size) parts.push(`   Size: ${item.size}`);
-    if (item.color) parts.push(`   Color: ${item.color}`);
+    if (item.color) parts.push(`   Colour: ${item.color}`);
     parts.push(`   Quantity: ${item.quantity}`);
-    parts.push(`   Price: ${formatPrice(item.price)} each`);
-    parts.push(`   Subtotal: ${formatPrice(item.price * item.quantity)}`);
+    parts.push(`   Price: ${formatPrice(unitPrice)} each (Subtotal: ${formatPrice(unitPrice * item.quantity)})`);
     return parts.join('\n');
   });
+}
+
+/** Builds the plain-text order message from cart items. */
+export function buildOrderMessage(items = []) {
+  const total = items.reduce((s, i) => s + Number(i.livePrice ?? i.price ?? 0) * i.quantity, 0);
+  const lines = formatOrderItemLines(items);
 
   return [
     'Hello MOTION,',
@@ -32,6 +36,71 @@ export function buildOrderMessage(items) {
     '',
     'Thank you.',
   ].join('\n');
+}
+
+/**
+ * Builds a complete delivery-quote message containing cart items, destination hierarchy,
+ * nearest bus stop, full house address, and customer contact details.
+ */
+export function buildDeliveryQuoteMessage({
+  items = [],
+  subtotal = null,
+  discountAmount = 0,
+  discountCode = '',
+  customer = {},
+  location = {},
+  customDoorstep = false,
+} = {}) {
+  const computedSubtotal =
+    subtotal !== null && subtotal !== undefined
+      ? Number(subtotal)
+      : items.reduce((s, i) => s + Number(i.livePrice ?? i.price ?? 0) * i.quantity, 0);
+  const totalQty = items.reduce((s, i) => s + Number(i.quantity || 0), 0);
+
+  const locationLines = [
+    location.country ? `Country: ${location.country}` : null,
+    location.state ? `State: ${location.state}` : null,
+    location.city ? `City / Town: ${location.city}` : null,
+    location.lga ? `LGA: ${location.lga}` : null,
+    location.neighbourhood ? `Area / Neighbourhood: ${location.neighbourhood}` : null,
+    location.nearestBusStop ? `Nearest Bus Stop: ${location.nearestBusStop}` : null,
+    location.address ? `Full Address: ${location.address}` : null,
+    location.instructions ? `Delivery Note: ${location.instructions}` : null,
+  ].filter(Boolean);
+
+  const customerLines = [
+    customer.fullName ? `Name: ${customer.fullName}` : null,
+    customer.phone ? `Phone: ${customer.phone}` : null,
+    customer.email ? `Email: ${customer.email}` : null,
+  ].filter(Boolean);
+
+  const sections = [
+    'Hello MOTION,',
+    '',
+    customDoorstep
+      ? 'I would like a custom doorstep delivery quote for the order below:'
+      : 'I would like a delivery quote for the order below:',
+    '',
+    `ORDER ITEMS (${totalQty} ${totalQty === 1 ? 'piece' : 'pieces'}):`,
+    ...(items.length > 0 ? [formatOrderItemLines(items).join('\n\n')] : ['(No items added yet)']),
+    '',
+    `ITEMS SUBTOTAL: ${formatPrice(computedSubtotal)}`,
+  ];
+
+  if (Number(discountAmount) > 0) {
+    sections.push(`DISCOUNT${discountCode ? ` (${discountCode})` : ''}: -${formatPrice(discountAmount)}`);
+  }
+
+  if (locationLines.length > 0) {
+    sections.push('', 'DELIVERY DESTINATION:', ...locationLines);
+  }
+
+  if (customerLines.length > 0) {
+    sections.push('', 'CUSTOMER DETAILS:', ...customerLines);
+  }
+
+  sections.push('', 'Please share the delivery fee quote and payment details. Thank you.');
+  return sections.join('\n');
 }
 
 export function buildWhatsAppUrl(message, number = SITE.whatsappNumber) {
