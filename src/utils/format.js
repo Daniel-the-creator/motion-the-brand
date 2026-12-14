@@ -70,3 +70,67 @@ export function getBookingState(product, nowMs = Date.now()) {
   };
 }
 
+export const DECEMBER_SALE_PRICE = 12000;
+export const DECEMBER_SALE_ENDS_AT = '2026-12-31T23:59:59+01:00';
+
+/**
+ * Splits remaining time until targetIso into days, hours, minutes, seconds.
+ * Returns null if targetIso is invalid or already expired.
+ */
+export function getCountdownParts(targetIso, nowMs = Date.now()) {
+  if (!targetIso) return null;
+  const endsAtMs = new Date(targetIso).getTime();
+  if (Number.isNaN(endsAtMs) || nowMs > endsAtMs) {
+    return null;
+  }
+  const diff = Math.max(0, endsAtMs - nowMs);
+  const days = Math.floor(diff / (1000 * 60 * 60 * 24));
+  const hours = Math.floor((diff / (1000 * 60 * 60)) % 24);
+  const minutes = Math.floor((diff / (1000 * 60)) % 60);
+  const seconds = Math.floor((diff / 1000) % 60);
+  return {
+    expired: false,
+    endsAtMs,
+    days,
+    hours,
+    minutes,
+    seconds,
+  };
+}
+
+/**
+ * Resolves the active price for a product taking time-boxed sale windows into account.
+ * Once `saleEndsAt` passes, prices automatically revert to the original `product.price`.
+ */
+export function getEffectiveProductPricing(product, nowMs = Date.now()) {
+  const originalPrice = Number(product?.originalPrice ?? product?.price) || 0;
+  const rawSalePrice = product?.salePrice ?? product?.sale_price;
+  const parsedSale =
+    rawSalePrice !== null && rawSalePrice !== undefined && rawSalePrice !== ''
+      ? Number(rawSalePrice)
+      : null;
+  const saleEndsAt = product?.saleEndsAt || product?.sale_ends_at || '';
+  const endsAtMs = saleEndsAt ? new Date(saleEndsAt).getTime() : null;
+  const withinWindow = !endsAtMs || (!Number.isNaN(endsAtMs) && nowMs <= endsAtMs);
+  const onSale = Boolean(
+    parsedSale !== null &&
+      !Number.isNaN(parsedSale) &&
+      parsedSale > 0 &&
+      parsedSale < originalPrice &&
+      withinWindow,
+  );
+
+  return {
+    onSale,
+    effectivePrice: onSale ? parsedSale : originalPrice,
+    originalPrice,
+    salePrice: onSale ? parsedSale : null,
+    saleEndsAt,
+    saleLabel: product?.saleLabel || product?.sale_label || 'December Sale',
+    discountPercent:
+      onSale && originalPrice > 0
+        ? Math.round(((originalPrice - parsedSale) / originalPrice) * 100)
+        : 0,
+  };
+}
+

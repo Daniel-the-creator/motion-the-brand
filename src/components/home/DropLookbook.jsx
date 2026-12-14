@@ -4,10 +4,10 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { ArrowUpRight, Eye, Layers } from 'lucide-react';
 import { useCatalog } from '../../context/CatalogContext';
 import { useUI } from '../../context/UIContext';
-import { formatPrice } from '../../utils/format';
 import SafeImage from '../ui/SafeImage';
 import Button from '../ui/Button';
 import Reveal from '../ui/Reveal';
+import PriceDisplay from '../ui/PriceDisplay';
 
 export default function DropLookbook() {
   const { products } = useCatalog();
@@ -71,7 +71,13 @@ export default function DropLookbook() {
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-xs font-semibold uppercase tracking-wider sm:text-sm">{item.name}</p>
                     <p className={`mt-0.5 truncate text-[0.7rem] sm:text-xs ${isSelected ? 'text-ink/75' : 'text-muted'}`}>
-                      {formatPrice(item.price)} · {item.colors.map((c) => c.name).join(' / ')}
+                      <PriceDisplay
+                        product={item}
+                        priceClassName={isSelected ? 'text-ink/75' : 'text-muted'}
+                        salePriceClassName={isSelected ? 'font-semibold text-ink' : 'font-semibold text-white'}
+                        strikeClassName={isSelected ? 'text-ink/50 line-through' : 'text-muted line-through'}
+                      />{' '}
+                      · {item.colors.map((c) => c.name).join(' / ')}
                     </p>
                   </div>
                 </div>
@@ -134,7 +140,7 @@ export default function DropLookbook() {
             </AnimatePresence>
 
             <span className="absolute left-3 top-3 bg-ink px-3 py-1 text-[0.6rem] uppercase tracking-[0.22em] text-white">
-              {formatPrice(active.price)}
+              <PriceDisplay product={active} priceClassName="text-white" />
             </span>
           </div>
 

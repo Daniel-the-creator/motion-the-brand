@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { getEffectiveProductPricing } from '../utils/format';
 
 const CartContext = createContext(null);
 const STORAGE_KEY = 'motion_cart_v1';
@@ -24,14 +25,27 @@ export function CartProvider({ children }) {
 
   const addItem = useCallback((product, { size = null, color = null, quantity = 1 } = {}, { openDrawer = true } = {}) => {
     const key = keyOf(product.id, size, color);
+    const pricing = getEffectiveProductPricing(product);
     setItems((prev) => {
       const existing = prev.find((i) => i.key === key);
       const max = product.stock ?? Infinity;
       if (existing) {
-        return prev.map((i) => (i.key === key ? { ...i, quantity: Math.min(i.quantity + quantity, max), maxStock: max } : i));
+        return prev.map((i) => (i.key === key ? {
+          ...i,
+          price: pricing.effectivePrice,
+          originalPrice: pricing.originalPrice,
+          salePrice: pricing.salePrice,
+          saleEndsAt: pricing.saleEndsAt || '',
+          quantity: Math.min(i.quantity + quantity, max),
+          maxStock: max,
+        } : i));
       }
       return [...prev, {
-        key, productId: product.id, slug: product.slug, name: product.name, price: product.price,
+        key, productId: product.id, slug: product.slug, name: product.name,
+        price: pricing.effectivePrice,
+        originalPrice: pricing.originalPrice,
+        salePrice: pricing.salePrice,
+        saleEndsAt: pricing.saleEndsAt || '',
         image: product.images?.[0] || '', sizes: product.sizes || [], colors: product.colors || [],
         size, color, quantity: Math.min(quantity, max), maxStock: max,
         isBooking: Boolean(product.isBooking),
@@ -72,7 +86,7 @@ export function CartProvider({ children }) {
   const value = useMemo(() => ({
     items,
     totalQuantity: items.reduce((s, i) => s + i.quantity, 0),
-    subtotal: items.reduce((s, i) => s + i.price * i.quantity, 0),
+    subtotal: items.reduce((s, i) => s + getEffectiveProductPricing(i).effectivePrice * i.quantity, 0),
     isOpen,
     openCart: () => setIsOpen(true),
     closeCart: () => setIsOpen(false),

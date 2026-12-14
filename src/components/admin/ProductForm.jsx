@@ -30,6 +30,9 @@ const empty = {
   name: '',
   description: '',
   price: '',
+  salePrice: '',
+  saleEndsAt: '',
+  saleLabel: 'December Sale',
   categoryId: 'cat-tshirts',
   images: [],
   sizes: ['S', 'M', 'L', 'XL', 'XXL'],
@@ -39,9 +42,24 @@ const empty = {
   collectionIds: [],
 };
 
+function toLocalDatetimeInput(iso) {
+  if (!iso) return '';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
 export default function ProductForm({ initial, categories, collections, onSave, onCancel }) {
   const [form, setForm] = useState(() => {
-    const base = { ...empty, ...initial, price: initial?.price ?? '' };
+    const base = {
+      ...empty,
+      ...initial,
+      price: initial?.price ?? '',
+      salePrice: initial?.salePrice ?? '',
+      saleEndsAt: toLocalDatetimeInput(initial?.saleEndsAt),
+      saleLabel: initial?.saleLabel || 'December Sale',
+    };
     // Normalize any existing colors that all pointed to images[0] so each color defaults to its matching image index
     if (base.colors?.length > 1 && base.images?.length > 1) {
       const allSame = base.colors.every((c) => !c.image || c.image === base.images[0]);
@@ -131,8 +149,13 @@ export default function ProductForm({ initial, categories, collections, onSave, 
     e.preventDefault();
     setError('');
     const price = Number(form.price);
+    const hasSale = form.salePrice !== '' && form.salePrice !== null && form.salePrice !== undefined;
+    const salePrice = hasSale ? Number(form.salePrice) : null;
     if (!form.name.trim()) return setError('Product name is required.');
     if (!(price >= 0) || form.price === '') return setError('Enter a valid price.');
+    if (hasSale && (!(salePrice > 0) || salePrice >= price)) {
+      return setError('Sale price must be greater than ₦0 and lower than the original price.');
+    }
     if (Number(form.stock) < 0) return setError('Stock cannot be negative.');
     setSaving(true);
     try {
@@ -144,6 +167,9 @@ export default function ProductForm({ initial, categories, collections, onSave, 
         ...form,
         name: form.name.trim(),
         price,
+        salePrice,
+        saleEndsAt: hasSale && form.saleEndsAt ? new Date(form.saleEndsAt).toISOString() : '',
+        saleLabel: hasSale ? (form.saleLabel || 'December Sale').trim() : '',
         stock: Math.floor(Number(form.stock) || 0),
         slug: initial?.slug || slugify(form.name),
         categoryId: form.categoryId || null,
@@ -166,7 +192,7 @@ export default function ProductForm({ initial, categories, collections, onSave, 
             required
           />
         </Field>
-        <Field label="Price (₦)">
+        <Field label="Original Price (₦)">
           <input
             type="number"
             min="0"
@@ -175,6 +201,25 @@ export default function ProductForm({ initial, categories, collections, onSave, 
             value={form.price}
             onChange={(e) => set('price', e.target.value)}
             required
+          />
+        </Field>
+        <Field label="Sale Price (₦ — Optional)" hint="Leave empty for no discount. Automatically reverts to Original Price when Sale Ends At passes.">
+          <input
+            type="number"
+            min="0"
+            step="100"
+            placeholder="e.g. 12000"
+            className="field"
+            value={form.salePrice}
+            onChange={(e) => set('salePrice', e.target.value)}
+          />
+        </Field>
+        <Field label="Sale Ends At (Optional)" hint="e.g. Dec 31, 11:59 PM">
+          <input
+            type="datetime-local"
+            className="field"
+            value={form.saleEndsAt}
+            onChange={(e) => set('saleEndsAt', e.target.value)}
           />
         </Field>
         <Field label="Category">

@@ -4,8 +4,8 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { Search, X } from 'lucide-react';
 import { useUI } from '../../context/UIContext';
 import { useCatalog } from '../../context/CatalogContext';
-import { formatPrice } from '../../utils/format';
 import SafeImage from '../ui/SafeImage';
+import PriceDisplay from '../ui/PriceDisplay';
 
 export default function SearchOverlay() {
   const { searchOpen, closeSearch } = useUI();
@@ -52,7 +52,7 @@ export default function SearchOverlay() {
                         <SafeImage src={p.images[0]} alt="" label={p.name} className="h-20 w-16 object-cover" />
                         <div className="flex-1">
                           <p className="text-sm font-medium uppercase">{p.name}</p>
-                          <p className="text-sm text-muted">{formatPrice(p.price)}</p>
+                          <p className="text-sm text-muted"><PriceDisplay product={p} priceClassName="text-muted" /></p>
                         </div>
                       </Link>
                     </li>

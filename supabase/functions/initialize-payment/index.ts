@@ -162,7 +162,7 @@ Deno.serve(async (req) => {
     const productIds = [...new Set(items.map((i) => String(i.productId)))];
     const { data: dbProducts, error: prodErr } = await supabase
       .from('products')
-      .select('id, name, slug, price, images, sizes, colors, stock, is_booking, booking_ends_at')
+      .select('id, name, slug, price, sale_price, sale_ends_at, images, sizes, colors, stock, is_booking, booking_ends_at')
       .in('id', productIds);
 
     if (prodErr) {
@@ -217,7 +217,20 @@ Deno.serve(async (req) => {
         throw new Error(`Please select a valid colour for "${product.name}".`);
       }
 
-      const unitPrice = Number(product.price);
+      const basePrice = Number(product.price);
+      const rawSale =
+        product.sale_price !== null && product.sale_price !== undefined
+          ? Number(product.sale_price)
+          : null;
+      const saleEndsMs = product.sale_ends_at ? new Date(product.sale_ends_at).getTime() : null;
+      const saleActive = Boolean(
+        rawSale !== null &&
+          !Number.isNaN(rawSale) &&
+          rawSale > 0 &&
+          rawSale < basePrice &&
+          (!saleEndsMs || (!Number.isNaN(saleEndsMs) && Date.now() <= saleEndsMs)),
+      );
+      const unitPrice = saleActive ? rawSale! : basePrice;
       const totalPrice = unitPrice * qty;
       subtotal += totalPrice;
 

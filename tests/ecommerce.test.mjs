@@ -12,6 +12,11 @@ import {
 } from '../src/config/shipping.js';
 import { generateReceiptPdf, getReceiptFilename } from '../src/utils/receiptPdf.js';
 import { buildDeliveryQuoteMessage, buildWhatsAppUrl } from '../src/utils/whatsapp.js';
+import {
+  DECEMBER_SALE_ENDS_AT,
+  getCountdownParts,
+  getEffectiveProductPricing,
+} from '../src/utils/format.js';
 
 const ROOT = process.cwd();
 
@@ -360,5 +365,86 @@ test('Delivery quote message includes full cart items, subtotal, and entered des
   const url = buildWhatsAppUrl(msg);
   assert.ok(url.startsWith('https://wa.me/234'));
   assert.ok(decodeURIComponent(url).includes('PLAIN TSHIRTS'));
+});
+
+test('December sales apply ₦12,000 sale price in December and auto-revert to original price in January', () => {
+  const brandedTee = {
+    id: 'p-d1',
+    name: 'MOTION Inclined Tee',
+    price: 18000,
+    salePrice: 12000,
+    saleEndsAt: DECEMBER_SALE_ENDS_AT,
+    saleLabel: 'December Sale',
+  };
+
+  const midDec = new Date('2026-12-20T12:00:00+01:00').getTime();
+  const active = getEffectiveProductPricing(brandedTee, midDec);
+  assert.equal(active.onSale, true);
+  assert.equal(active.effectivePrice, 12000);
+  assert.equal(active.originalPrice, 18000);
+  assert.equal(active.discountPercent, 33);
+
+  const countdown = getCountdownParts(DECEMBER_SALE_ENDS_AT, midDec);
+  assert.ok(countdown && countdown.days === 11);
+
+  // Immediately after Dec 31 23:59:59+01:00 -> reverts cleanly to original ₦18,000
+  const jan1 = new Date('2027-01-01T00:00:00+01:00').getTime();
+  const expired = getEffectiveProductPricing(brandedTee, jan1);
+  assert.equal(expired.onSale, false);
+  assert.equal(expired.effectivePrice, 18000);
+  assert.equal(expired.originalPrice, 18000);
+  assert.equal(getCountdownParts(DECEMBER_SALE_ENDS_AT, jan1), null);
+
+  // Saved December cart snapshot also reverts automatically in January
+  const savedCartItem = {
+    productId: 'p-d1',
+    price: 12000,
+    originalPrice: 18000,
+    salePrice: 12000,
+    saleEndsAt: DECEMBER_SALE_ENDS_AT,
+  };
+  assert.equal(getEffectiveProductPricing(savedCartItem, midDec).effectivePrice, 12000);
+  assert.equal(getEffectiveProductPricing(savedCartItem, jan1).effectivePrice, 18000);
+});
+
+test('December sales SQL migration and Edge Function enforce server-side expiry pricing', () => {
+  const sql = fs.readFileSync(path.join(ROOT, 'supabase/migrations/20261214000000_december_sales.sql'), 'utf8');
+  assert.ok(sql.includes('sale_price'));
+  assert.ok(sql.includes('sale_ends_at'));
+  assert.ok(sql.includes('12000'));
+  assert.ok(sql.includes('2026-12-31T23:59:59+01:00'));
+
+  const edgeSrc = fs.readFileSync(path.join(ROOT, 'supabase/functions/initialize-payment/index.ts'), 'utf8');
+  assert.ok(edgeSrc.includes('sale_price, sale_ends_at'));
+  assert.ok(edgeSrc.includes('saleActive'));
+});
+
+test('Paid order WhatsApp notification schema and idempotent Edge Functions exist', () => {
+  const sql = fs.readFileSync(
+    path.join(ROOT, 'supabase/migrations/20261215000000_order_whatsapp_notifications.sql'),
+    'utf8',
+  );
+  assert.ok(sql.includes('owner_notified_at'));
+  assert.ok(sql.includes('owner_notification_channel'));
+  assert.ok(sql.includes('owner_notification_error'));
+
+  const notifSrc = fs.readFileSync(path.join(ROOT, 'supabase/functions/_shared/notifications.ts'), 'utf8');
+  assert.ok(notifSrc.includes('notifyOwnerForPaidOrder'));
+  assert.ok(notifSrc.includes('GREEN_API_INSTANCE_ID'));
+  assert.ok(notifSrc.includes('TEXTMEBOT_API_KEY'));
+  assert.ok(notifSrc.includes('CALLMEBOT_API_KEY'));
+  assert.ok(notifSrc.includes('TERMII_API_KEY'));
+  assert.ok(notifSrc.includes('META_WA_ACCESS_TOKEN'));
+  assert.ok(notifSrc.includes(".is('owner_notified_at', null)"));
+
+  const verifySrc = fs.readFileSync(path.join(ROOT, 'supabase/functions/verify-payment/index.ts'), 'utf8');
+  assert.ok(verifySrc.includes('notifyOwnerForPaidOrder'));
+
+  const webhookSrc = fs.readFileSync(path.join(ROOT, 'supabase/functions/paystack-webhook/index.ts'), 'utf8');
+  assert.ok(webhookSrc.includes('notifyOwnerForPaidOrder'));
+
+  const adminOrdersSrc = fs.readFileSync(path.join(ROOT, 'supabase/functions/admin-orders/index.ts'), 'utf8');
+  assert.ok(adminOrdersSrc.includes('test_whatsapp'));
+  assert.ok(adminOrdersSrc.includes('resend_whatsapp'));
 });
 

@@ -2,9 +2,9 @@ import { useState } from 'react';
 import { Pencil, Plus, Trash2 } from 'lucide-react';
 import { useCatalog } from '../../context/CatalogContext';
 import { useUI } from '../../context/UIContext';
-import { formatPrice } from '../../utils/format';
 import ProductForm from './ProductForm';
 import Button from '../ui/Button';
+import PriceDisplay from '../ui/PriceDisplay';
 
 export default function ProductsTab() {
   const { products, categories, collections, saveProduct, deleteProduct } = useCatalog();
@@ -49,7 +49,9 @@ export default function ProductsTab() {
               <img src={p.images[0]} alt="" className="h-20 w-16 shrink-0 object-cover" />
               <div className="min-w-0 flex-1 basis-40">
                 <p className="truncate text-sm font-medium uppercase">{p.name} {p.isNew && <span className="ml-1 bg-white px-1.5 py-0.5 text-[0.55rem] text-ink">NEW</span>}</p>
-                <p className="text-sm text-muted">{formatPrice(p.price)} · {categories.find((c) => c.id === p.categoryId)?.name || 'Uncategorized'}</p>
+                <p className="text-sm text-muted">
+                  <PriceDisplay product={p} /> · {categories.find((c) => c.id === p.categoryId)?.name || 'Uncategorized'}
+                </p>
               </div>
               <div className="flex items-center border border-line text-sm">
                 <button type="button" aria-label="Decrease stock" onClick={() => quickStock(p, p.stock - 1)} className="h-10 w-9 hover:bg-card">−</button>

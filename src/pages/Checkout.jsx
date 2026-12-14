@@ -21,7 +21,7 @@ import { SITE } from '../config/site';
 import { useCart } from '../context/CartContext';
 import { useCatalog } from '../context/CatalogContext';
 import { useUI } from '../context/UIContext';
-import { formatPrice, getBookingState, resolveColorImage } from '../utils/format';
+import { formatPrice, getBookingState, getEffectiveProductPricing, resolveColorImage } from '../utils/format';
 import {
   FREE_SHIPPING_THRESHOLD,
   STUDIO_PICKUP,
@@ -33,6 +33,7 @@ import {
   resolveLocationPricing,
 } from '../services/locations';
 import SearchableSelect from '../components/ui/SearchableSelect';
+import PriceDisplay from '../components/ui/PriceDisplay';
 import {
   initializeOrderPayment,
   saveRecentReceiptRef,
@@ -208,13 +209,15 @@ export default function Checkout() {
     const prodMap = new Map(products.map((p) => [p.id, p]));
     return items.map((item) => {
       const live = prodMap.get(item.productId);
+      const pricing = getEffectiveProductPricing(live || item);
       const colorIdx = live?.colors?.findIndex((c) => c.name === item.color) ?? -1;
       const colorObj = colorIdx >= 0 ? live.colors[colorIdx] : null;
       const image = (live && colorObj ? resolveColorImage(live, colorObj, colorIdx) : null) || item.image;
       return {
         ...item,
         image,
-        livePrice: live ? live.price : item.price,
+        liveProduct: live || item,
+        livePrice: pricing.effectivePrice,
         liveStock: live ? live.stock : item.maxStock,
         booking: live ? getBookingState(live) : null,
       };
@@ -1228,7 +1231,9 @@ export default function Checkout() {
                         .join(' · ')}
                     </p>
                     <div className="mt-1.5 flex items-baseline justify-between text-xs">
-                      <span className="text-muted">{formatPrice(item.livePrice)} each</span>
+                      <span className="text-muted">
+                        <PriceDisplay product={item.liveProduct} priceClassName="text-muted" /> each
+                      </span>
                       <span className="font-medium text-white">{formatPrice(item.livePrice * item.quantity)}</span>
                     </div>
                   </div>

@@ -8,6 +8,7 @@ import {
   verifyPaystackSignature,
   verifyPaystackTransaction,
 } from '../_shared/paystack.ts';
+import { notifyOwnerForPaidOrder } from '../_shared/notifications.ts';
 
 Deno.serve(async (req) => {
   if (req.method !== 'POST') {
@@ -76,7 +77,7 @@ Deno.serve(async (req) => {
         String(tx.reference || '') === String(order.payment_reference) &&
         (!metaOrderId || metaOrderId === String(order.id))
       ) {
-        await supabase.rpc('confirm_order_payment', {
+        const { data: confirmedOrder } = await supabase.rpc('confirm_order_payment', {
           p_order_id: order.id,
           p_paystack_tx_id: String(tx.id || ''),
           p_payment_channel: String(tx.channel || ''),
@@ -89,6 +90,17 @@ Deno.serve(async (req) => {
             verified_at: new Date().toISOString(),
           },
         });
+
+        try {
+          const { data: orderItems } = await supabase
+            .from('order_items')
+            .select('*')
+            .eq('order_id', order.id)
+            .order('created_at', { ascending: true });
+          await notifyOwnerForPaidOrder(supabase, confirmedOrder || order, orderItems || []);
+        } catch {
+          // Never fail Paystack webhook acknowledgement if notification provider times out
+        }
       }
     } else if (eventType === 'charge.failed') {
       if (order.payment_status === 'pending') {

@@ -399,10 +399,15 @@ async function runE2E() {
 
     // 1. Desktop responsiveness & homepage check
     await cdp.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false });
-    await goto('/', 'BUILT TO');
+    await goto('/', 'DECEMBER SALES');
+    const heroSaleCheck = await cdp.evaluate(`
+      Boolean(document.querySelector('[data-testid="hero-sale-countdown"]')) &&
+      document.body.innerText.includes('₦12,000')
+    `);
+    assert.equal(heroSaleCheck, true, 'Homepage must display live December Sales countdown & ₦12,000 pricing');
     const desktopOverflow = await cdp.evaluate('document.documentElement.scrollWidth <= window.innerWidth');
     assert.equal(desktopOverflow, true, 'Desktop viewport should have no horizontal overflow');
-    console.log('✓ Desktop home rendered cleanly with zero horizontal overflow');
+    console.log('✓ Desktop home + December sales countdown rendered cleanly with zero horizontal overflow');
 
     // 2. Mobile responsiveness check
     await cdp.send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
@@ -415,6 +420,12 @@ async function runE2E() {
 
     // 3. Product selection -> Add to bag -> Cart persistence across refresh -> Quantity update
     await goto('/product/motion-for-those-who-believe-tee', 'Add to bag');
+    const productSaleCheck = await cdp.evaluate(`
+      Boolean(document.querySelector('[data-testid="sale-countdown"]')) &&
+      Array.from(document.querySelectorAll('.line-through')).some(el => el.textContent.includes('₦15,000')) &&
+      document.body.innerText.includes('₦12,000')
+    `);
+    assert.equal(productSaleCheck, true, 'Sale product page must show strikethrough original ₦15,000, ₦12,000 sale price, and countdown timer');
     await cdp.evaluate(`
       Array.from(document.querySelectorAll('button')).find(b => b.textContent.trim() === 'L')?.click();
     `);
@@ -434,8 +445,9 @@ async function runE2E() {
     await sleep(700);
     const persistedCart = await cdp.evaluate('JSON.parse(localStorage.getItem("motion_cart_v1") || "[]")');
     assert.equal(persistedCart.length, 1);
+    assert.equal(persistedCart[0].price, 12000, 'Cart item should carry ₦12,000 December sale price');
     assert.equal(persistedCart[0].quantity, 2, 'Cart quantity 2 must persist across page reload');
-    console.log('✓ Shopping bag add, quantity update & refresh persistence verified');
+    console.log('✓ Shopping bag add (₦12,000 sale price + strikethrough + countdown), quantity update & refresh persistence verified');
 
     // 4. Checkout page validation & submission (including mobile 390px responsiveness check)
     await cdp.send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });

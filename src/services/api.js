@@ -31,7 +31,11 @@ function notifyAuth(user) {
 /* ---------- row mapping (snake_case DB <-> camelCase app) ---------- */
 const productFromRow = (r) => ({
   id: r.id, name: r.name, slug: r.slug, description: r.description || '',
-  price: Number(r.price), categoryId: r.category_id, images: r.images || [],
+  price: Number(r.price),
+  salePrice: r.sale_price !== null && r.sale_price !== undefined ? Number(r.sale_price) : null,
+  saleEndsAt: r.sale_ends_at || '',
+  saleLabel: r.sale_label || '',
+  categoryId: r.category_id, images: r.images || [],
   sizes: r.sizes || [], colors: r.colors || [], stock: r.stock ?? 0,
   isNew: !!r.is_new,
   isBooking: !!r.is_booking,
@@ -42,6 +46,9 @@ const productFromRow = (r) => ({
 });
 const productToRow = (p) => ({
   id: p.id, name: p.name, slug: p.slug, description: p.description, price: p.price,
+  sale_price: p.salePrice !== null && p.salePrice !== undefined && p.salePrice !== '' ? Number(p.salePrice) : null,
+  sale_ends_at: p.saleEndsAt || null,
+  sale_label: p.saleLabel || null,
   category_id: p.categoryId || null, images: p.images, sizes: p.sizes, colors: p.colors,
   stock: p.stock, is_new: p.isNew,
   is_booking: !!p.isBooking,
@@ -454,6 +461,11 @@ export function getRecentReceiptRefs() {
 
 /* ---------- admin order management ---------- */
 export async function fetchAdminOrders({ paymentStatus = 'all', orderStatus = 'all', search = '' } = {}) {
+  const res = await fetchAdminOrdersState({ paymentStatus, orderStatus, search });
+  return res.orders;
+}
+
+export async function fetchAdminOrdersState({ paymentStatus = 'all', orderStatus = 'all', search = '' } = {}) {
   if (!isSupabaseConfigured) {
     throw new Error('Supabase is required to manage customer orders.');
   }
@@ -469,7 +481,34 @@ export async function fetchAdminOrders({ paymentStatus = 'all', orderStatus = 'a
     orderStatus,
     search,
   }, token);
-  return res.orders || [];
+  return {
+    orders: res.orders || [],
+    whatsappAlertStatus: res.whatsappAlertStatus || null,
+  };
+}
+
+export async function testAdminWhatsAppAlert() {
+  if (!isSupabaseConfigured) {
+    throw new Error('Supabase is required to test WhatsApp notifications.');
+  }
+  const { data: sessionData } = await supabase.auth.getSession();
+  const token = sessionData?.session?.access_token;
+  if (!token) {
+    throw new Error('Please sign in with your Supabase Admin password first.');
+  }
+  return callEdgeFunction('admin-orders', { action: 'test_whatsapp' }, token);
+}
+
+export async function resendOrderWhatsAppAlert(orderId) {
+  if (!isSupabaseConfigured) {
+    throw new Error('Supabase is required to resend WhatsApp alerts.');
+  }
+  const { data: sessionData } = await supabase.auth.getSession();
+  const token = sessionData?.session?.access_token;
+  if (!token) {
+    throw new Error('Please sign in with your Supabase Admin password first.');
+  }
+  return callEdgeFunction('admin-orders', { action: 'resend_whatsapp', orderId }, token);
 }
 
 export async function updateAdminOrderStatus(orderId, orderStatus) {

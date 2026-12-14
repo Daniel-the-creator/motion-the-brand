@@ -9,6 +9,7 @@ import {
   toKobo,
   verifyPaystackTransaction,
 } from '../_shared/paystack.ts';
+import { notifyOwnerForPaidOrder } from '../_shared/notifications.ts';
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') {
@@ -96,12 +97,20 @@ Deno.serve(async (req) => {
         emailStatus = await sendOrderConfirmationEmail(confirmedOrder, items || [], receiptUrl);
       }
 
+      let whatsappStatus = { sent: false };
+      try {
+        whatsappStatus = await notifyOwnerForPaidOrder(supabase, confirmedOrder, items || []);
+      } catch {
+        // Never fail customer payment verification if WhatsApp gateway is unreachable
+      }
+
       return jsonResponse({
         verified: true,
         payment_status: confirmedOrder.payment_status,
         order_status: confirmedOrder.order_status,
         order_number: confirmedOrder.order_number,
         email_sent: emailStatus.sent,
+        owner_whatsapp_notified: whatsappStatus.sent,
         requires_token: !hasValidToken,
         receipt: hasValidToken ? sanitizeOrderForReceipt(confirmedOrder, items || []) : null,
       });

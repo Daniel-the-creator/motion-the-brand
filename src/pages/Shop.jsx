@@ -3,7 +3,9 @@ import { useSearchParams } from 'react-router-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 import { SlidersHorizontal, X, Search } from 'lucide-react';
 import { useCatalog } from '../context/CatalogContext';
+import { getEffectiveProductPricing } from '../utils/format';
 import ProductGrid from '../components/product/ProductGrid';
+import SaleCountdownBanner from '../components/ui/SaleCountdown';
 import { EmptyState, ErrorState, ProductSkeletonGrid } from '../components/ui/States';
 
 const SORTS = [
@@ -53,14 +55,19 @@ export default function Shop() {
     const range = PRICE_RANGES.find((r) => r.id === price) || PRICE_RANGES[0];
     const cat = categories.find((c) => c.slug === category);
     const term = q.trim().toLowerCase();
-    const list = products.filter((p) =>
-      (category === 'all' || (cat && p.categoryId === cat.id)) &&
-      (!size || p.sizes.includes(size)) &&
-      p.price >= range.min && p.price <= range.max &&
-      (!term || p.name.toLowerCase().includes(term) || p.description.toLowerCase().includes(term)));
+    const list = products.filter((p) => {
+      const effective = getEffectiveProductPricing(p).effectivePrice;
+      return (
+        (category === 'all' || (cat && p.categoryId === cat.id)) &&
+        (!size || p.sizes.includes(size)) &&
+        effective >= range.min &&
+        effective <= range.max &&
+        (!term || p.name.toLowerCase().includes(term) || p.description.toLowerCase().includes(term))
+      );
+    });
     return list.sort((a, b) => {
-      if (sort === 'price-asc') return a.price - b.price;
-      if (sort === 'price-desc') return b.price - a.price;
+      if (sort === 'price-asc') return getEffectiveProductPricing(a).effectivePrice - getEffectiveProductPricing(b).effectivePrice;
+      if (sort === 'price-desc') return getEffectiveProductPricing(b).effectivePrice - getEffectiveProductPricing(a).effectivePrice;
       return new Date(b.createdAt) - new Date(a.createdAt);
     });
   }, [products, categories, category, size, price, sort, q]);
@@ -96,10 +103,12 @@ export default function Shop() {
 
   return (
     <div className="container-x pb-10 pt-32 md:pt-40">
-      <header className="mb-10 md:mb-14">
+      <header className="mb-8 md:mb-10">
         <p className="eyebrow mb-3">The catalog</p>
         <h1 className="display text-6xl md:text-9xl">Shop</h1>
       </header>
+
+      <SaleCountdownBanner products={products} className="mb-8" />
 
       <div className="mb-8 flex flex-col gap-4 border-y border-line py-4 md:flex-row md:items-center md:justify-between">
         <label className="flex flex-1 items-center gap-3 md:max-w-sm">

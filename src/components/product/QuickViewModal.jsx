@@ -4,10 +4,12 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { ArrowUpRight, Clock, Flame, Lock, MessageCircle, Minus, Plus, Ruler, X } from 'lucide-react';
 import { useUI } from '../../context/UIContext';
 import { useCart } from '../../context/CartContext';
-import { formatPrice, getBookingState, resolveColorImage } from '../../utils/format';
+import { formatPrice, getBookingState, getEffectiveProductPricing, resolveColorImage } from '../../utils/format';
 import { checkoutViaWhatsApp } from '../../utils/whatsapp';
 import SafeImage from '../ui/SafeImage';
 import Button from '../ui/Button';
+import PriceDisplay from '../ui/PriceDisplay';
+import { SaleCountdownBox, useLiveNow } from '../ui/SaleCountdown';
 
 export default function QuickViewModal() {
   const { quickViewProduct: product, closeQuickView, openSizeGuide, toast } = useUI();
@@ -19,6 +21,7 @@ export default function QuickViewModal() {
   const [color, setColor] = useState(null);
   const [quantity, setQuantity] = useState(1);
   const [showErrors, setShowErrors] = useState(false);
+  const nowMs = useLiveNow(Boolean(product?.salePrice || product?.sale_price));
 
   useEffect(() => {
     if (!product) return undefined;
@@ -39,6 +42,7 @@ export default function QuickViewModal() {
   if (!product) return null;
 
   const booking = getBookingState(product);
+  const pricing = getEffectiveProductPricing(product, nowMs);
   const soldOut = product.stock <= 0 || Boolean(booking?.expired);
   const needsSize = product.sizes.length > 0;
   const needsColor = product.colors.length > 0;
@@ -77,7 +81,9 @@ export default function QuickViewModal() {
         size,
         color,
         quantity,
-        price: product.price,
+        price: pricing.effectivePrice,
+        livePrice: pricing.effectivePrice,
+        originalPrice: pricing.originalPrice,
         isBooking: Boolean(product.isBooking),
         bookingDeadline: product.bookingDeadline || '',
       },
@@ -165,7 +171,18 @@ export default function QuickViewModal() {
                 <div>
                   <p className="eyebrow mb-2">MOTION // Quick View</p>
                   <h2 className="display text-3xl md:text-4xl">{product.name}</h2>
-                  <p className="mt-2 text-xl text-accent">{formatPrice(product.price)}</p>
+                  <div className="mt-2 flex flex-wrap items-center gap-2.5 text-xl">
+                    <PriceDisplay product={product} nowMs={nowMs} />
+                    {pricing.onSale && (
+                      <span className="bg-red-600 px-2 py-0.5 text-[0.58rem] font-bold uppercase tracking-[0.2em] text-white">
+                        -{pricing.discountPercent}%
+                      </span>
+                    )}
+                  </div>
+
+                  {pricing.onSale && pricing.saleEndsAt && (
+                    <SaleCountdownBox endsAt={pricing.saleEndsAt} label={pricing.saleLabel} className="mt-3" />
+                  )}
 
                   {booking && (
                     <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border border-emerald-500/40 bg-emerald-500/10 px-3 py-2 text-[0.65rem] uppercase tracking-[0.18em]">
@@ -286,7 +303,7 @@ export default function QuickViewModal() {
                       : soldOut
                         ? 'Sold Out'
                         : booking
-                          ? `Book Your Slot — ${formatPrice(product.price)}`
+                          ? `Book Your Slot — ${formatPrice(pricing.effectivePrice)}`
                           : 'Add to Bag'}
                   </Button>
                   {!soldOut && (

@@ -4,9 +4,10 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { Check, Eye, Plus, X } from 'lucide-react';
 import SafeImage from '../ui/SafeImage';
 import { SITE } from '../../config/site';
-import { formatPrice, getBookingState, resolveColorImage } from '../../utils/format';
+import { getBookingState, getEffectiveProductPricing, resolveColorImage } from '../../utils/format';
 import { useCart } from '../../context/CartContext';
 import { useUI } from '../../context/UIContext';
+import PriceDisplay from '../ui/PriceDisplay';
 
 export default function ProductCard({ product, index = 0 }) {
   const { addItem } = useCart();
@@ -18,6 +19,7 @@ export default function ProductCard({ product, index = 0 }) {
   const [justAdded, setJustAdded] = useState(false);
 
   const booking = getBookingState(product);
+  const pricing = getEffectiveProductPricing(product);
   const soldOut = product.stock <= 0 || Boolean(booking?.expired);
   const lowStock = !soldOut && !booking && product.stock <= SITE.lowStockThreshold;
   const needsSize = product.sizes.length > 0;
@@ -77,6 +79,11 @@ export default function ProductCard({ product, index = 0 }) {
 
         {/* Top-left badges */}
         <div className="pointer-events-none absolute left-2.5 top-2.5 flex flex-col items-start gap-1.5">
+          {pricing.onSale && !soldOut && (
+            <span className="bg-red-600 px-2.5 py-1 text-[0.56rem] font-bold uppercase tracking-[0.2em] text-white">
+              Dec Sale · -{pricing.discountPercent}%
+            </span>
+          )}
           {booking && !soldOut && (
             <>
               <span className="bg-emerald-500 px-2.5 py-1 text-[0.56rem] font-bold uppercase tracking-[0.2em] text-ink">
@@ -222,7 +229,9 @@ export default function ProductCard({ product, index = 0 }) {
           >
             {product.name}
           </Link>
-          <p className="shrink-0 text-xs font-medium text-accent sm:text-sm">{formatPrice(product.price)}</p>
+          <p className="shrink-0 text-xs font-medium text-accent sm:text-sm">
+            <PriceDisplay product={product} />
+          </p>
         </div>
 
         <div className="flex items-center justify-between gap-2 pt-0.5">

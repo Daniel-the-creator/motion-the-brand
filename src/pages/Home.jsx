@@ -6,17 +6,19 @@ import PromoBanner from '../components/home/PromoBanner';
 import CollectionsPreview from '../components/home/CollectionsPreview';
 import Reveal from '../components/ui/Reveal';
 import Button from '../components/ui/Button';
+import SaleCountdownBanner from '../components/ui/SaleCountdown';
 import { useCatalog } from '../context/CatalogContext';
 import { ErrorState } from '../components/ui/States';
 
 export default function Home() {
-  const { content, error, refresh } = useCatalog();
+  const { content, products, error, refresh } = useCatalog();
   if (error) return <div className="pt-32"><ErrorState message={error} onRetry={refresh} /></div>;
 
   return (
     <>
       <Hero />
       <Marquee />
+      <SaleCountdownBanner products={products} />
       <DropLookbook />
       <NewArrivals />
       <PromoBanner />

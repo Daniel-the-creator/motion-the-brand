@@ -32,8 +32,14 @@ const day = 86400000;
 const ago = (d) => new Date(now - d * day).toISOString();
 
 const tee = (o) => ({ categoryId: 'cat-tshirts', sizes: SIZES_APPAREL, isNew: false, ...o });
+const DEC_SALE_EXCLUDED_IDS = new Set(['p-decembizzy', 'p-d8', 'p-12']);
+const DECEMBER_SALE_META = {
+  salePrice: 12000,
+  saleEndsAt: '2026-12-31T23:59:59+01:00',
+  saleLabel: 'December Sale',
+};
 
-export const seedProducts = [
+const rawSeedProducts = [
   // --- MOTION BELIEVE TEE ---
   tee({
     id: 'p-believe',
@@ -205,6 +211,15 @@ export const seedProducts = [
   tee({ id: 'p-11', name: 'Life Is Short Tee', slug: 'life-is-short-tee', description: 'Minimal clock-hand typography. Clean, quiet, everyday white tee.', price: 15000, images: [P('life-white')], colors: [WHITE], stock: 45, isNew: false, collectionIds: ['col-essentials'], createdAt: ago(40) }),
   tee({ id: 'p-12', name: 'Beyond Time Tee', slug: 'beyond-time-tee', description: 'A reaper walks toward a shattered hourglass. Large-format ink-wash print on a white tee.', price: 30000, images: [P('beyond-time-white')], colors: [WHITE], stock: 15, isNew: false, collectionIds: ['col-archive'], createdAt: ago(6) }),
 ];
+
+export const seedProducts = rawSeedProducts.map((product) =>
+  product.categoryId === 'cat-tshirts' &&
+  product.price > 12000 &&
+  !DEC_SALE_EXCLUDED_IDS.has(product.id) &&
+  !/plain/i.test(product.name)
+    ? { ...product, ...DECEMBER_SALE_META }
+    : product,
+);
 
 export const seedContent = {
   hero: {

@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
+  Bell,
   CheckCircle2,
   Clock,
   Download,
   Eye,
+  MessageCircle,
   Package,
   RefreshCw,
   Search,
@@ -11,7 +13,13 @@ import {
   X,
   XCircle,
 } from 'lucide-react';
-import { fetchAdminOrders, signOut, updateAdminOrderStatus } from '../../services/api';
+import {
+  fetchAdminOrdersState,
+  resendOrderWhatsAppAlert,
+  signOut,
+  testAdminWhatsAppAlert,
+  updateAdminOrderStatus,
+} from '../../services/api';
 import { useUI } from '../../context/UIContext';
 import { formatPrice } from '../../utils/format';
 import { generateReceiptPdf } from '../../utils/receiptPdf';
@@ -86,23 +94,66 @@ export default function OrdersTab() {
   const [search, setSearch] = useState('');
   const [selectedOrder, setSelectedOrder] = useState(null);
   const [updatingId, setUpdatingId] = useState(null);
+  const [whatsappStatus, setWhatsappStatus] = useState(null);
+  const [testingWa, setTestingWa] = useState(false);
+  const [resendingWa, setResendingWa] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
     setError('');
     try {
-      const data = await fetchAdminOrders({
+      const data = await fetchAdminOrdersState({
         paymentStatus: paymentFilter,
         orderStatus: orderFilter,
         search,
       });
-      setOrders(data);
+      setOrders(data.orders || []);
+      if (data.whatsappAlertStatus) {
+        setWhatsappStatus(data.whatsappAlertStatus);
+      }
     } catch (err) {
       setError(err.message || 'Could not load orders.');
     } finally {
       setLoading(false);
     }
   }, [paymentFilter, orderFilter, search]);
+
+  const handleTestWhatsApp = async () => {
+    setTestingWa(true);
+    try {
+      const res = await testAdminWhatsAppAlert();
+      if (res.whatsappAlertStatus) setWhatsappStatus(res.whatsappAlertStatus);
+      if (res.ok) {
+        toast(`Test WhatsApp alert sent via ${res.channel}`);
+      } else {
+        toast(res.error || 'WhatsApp alert not configured yet', 'error');
+      }
+    } catch (err) {
+      toast(err.message || 'Failed to send test alert', 'error');
+    } finally {
+      setTestingWa(false);
+    }
+  };
+
+  const handleResendOrderWhatsApp = async (orderId) => {
+    setResendingWa(true);
+    try {
+      const res = await resendOrderWhatsAppAlert(orderId);
+      if (res.order) {
+        setOrders((prev) => prev.map((o) => (o.id === res.order.id ? res.order : o)));
+        setSelectedOrder(res.order);
+      }
+      if (res.ok) {
+        toast(`WhatsApp alert sent via ${res.channel}`);
+      } else {
+        toast(res.error || 'Could not send WhatsApp alert', 'error');
+      }
+    } catch (err) {
+      toast(err.message || 'Failed to send WhatsApp alert', 'error');
+    } finally {
+      setResendingWa(false);
+    }
+  };
 
   useEffect(() => {
     const timer = setTimeout(load, 150);
@@ -164,6 +215,42 @@ export default function OrdersTab() {
           <p className="display mt-2 text-2xl md:text-3xl">{stats.issueCount}</p>
         </div>
       </div>
+
+      {/* WhatsApp Order Alerts Status */}
+      {whatsappStatus && (
+        <div
+          className={`flex flex-col gap-3 border p-4 text-xs sm:flex-row sm:items-center sm:justify-between ${
+            whatsappStatus.configured
+              ? 'border-emerald-500/35 bg-emerald-500/10'
+              : 'border-amber-500/35 bg-amber-500/10'
+          }`}
+        >
+          <div className="space-y-1">
+            <p className="flex items-center gap-2 font-semibold uppercase tracking-wider text-white">
+              <Bell className={`h-3.5 w-3.5 ${whatsappStatus.configured ? 'text-emerald-400' : 'text-amber-400'}`} />
+              Automated WhatsApp Order Alerts — {whatsappStatus.configured ? `Active (${whatsappStatus.provider})` : 'Setup Needed'}
+            </p>
+            {whatsappStatus.configured ? (
+              <p className="text-muted">
+                Instant WhatsApp notifications send to <span className="font-mono text-white">+{whatsappStatus.targetNumber}</span> whenever a customer order is paid.
+              </p>
+            ) : (
+              <p className="text-amber-100/90 leading-relaxed">
+                Recommended (free & instant): create a free Developer instance at <span className="font-mono text-white">green-api.com</span>, link WhatsApp by QR scan, and set <span className="font-mono text-white">GREEN_API_INSTANCE_ID</span> &amp; <span className="font-mono text-white">GREEN_API_TOKEN</span> in Supabase Secrets (or set <span className="font-mono text-white">CALLMEBOT_API_KEY</span> / <span className="font-mono text-white">TEXTMEBOT_API_KEY</span> / <span className="font-mono text-white">TERMII_API_KEY</span>). Alerts go to <span className="font-mono text-white">+{whatsappStatus.targetNumber}</span>.
+              </p>
+            )}
+          </div>
+          <button
+            type="button"
+            disabled={testingWa}
+            onClick={handleTestWhatsApp}
+            className="inline-flex min-h-10 shrink-0 items-center justify-center gap-1.5 border border-white/40 bg-ink px-4 text-[0.65rem] font-semibold uppercase tracking-[0.18em] text-white hover:bg-white hover:text-ink disabled:opacity-50"
+          >
+            <MessageCircle className="h-3.5 w-3.5" />
+            {testingWa ? 'Sending…' : 'Send Test Alert'}
+          </button>
+        </div>
+      )}
 
       {/* Filters Toolbar */}
       <div className="flex flex-col gap-3 border border-line bg-surface p-4 lg:flex-row lg:items-center lg:justify-between">
@@ -421,6 +508,16 @@ export default function OrdersTab() {
                 <p>Channel: <strong className="uppercase text-white">{selectedOrder.payment_channel || '—'}</strong></p>
                 <p>Paystack ID: <strong className="font-mono text-white">{selectedOrder.paystack_transaction_id || '—'}</strong></p>
                 <p>Paid At: <strong className="text-white">{formatDate(selectedOrder.paid_at)}</strong></p>
+                <p>
+                  WhatsApp Alert:{' '}
+                  <strong className={selectedOrder.owner_notified_at ? 'text-emerald-300' : 'text-amber-300'}>
+                    {selectedOrder.owner_notified_at
+                      ? `Sent (${selectedOrder.owner_notification_channel || 'whatsapp'} · ${formatDate(selectedOrder.owner_notified_at)})`
+                      : selectedOrder.owner_notification_error
+                        ? `Failed: ${selectedOrder.owner_notification_error}`
+                        : 'Not sent'}
+                  </strong>
+                </p>
               </div>
               <div className="space-y-1.5 border border-line bg-ink p-4">
                 <p className="eyebrow">Totals</p>
@@ -440,7 +537,16 @@ export default function OrdersTab() {
             </div>
 
             {selectedOrder.payment_status === 'paid' && (
-              <div className="mt-6 flex justify-end">
+              <div className="mt-6 flex flex-wrap justify-end gap-3">
+                <button
+                  type="button"
+                  disabled={resendingWa}
+                  onClick={() => handleResendOrderWhatsApp(selectedOrder.id)}
+                  className="inline-flex min-h-11 items-center gap-2 border border-line bg-ink px-4 text-xs font-semibold uppercase tracking-[0.18em] text-white hover:border-white disabled:opacity-50"
+                >
+                  <MessageCircle className="h-4 w-4" />
+                  {resendingWa ? 'Sending…' : selectedOrder.owner_notified_at ? 'Resend WhatsApp Alert' : 'Send WhatsApp Alert'}
+                </button>
                 <button
                   type="button"
                   onClick={() => generateReceiptPdf({ ...selectedOrder, items: selectedOrder.order_items || [] })}

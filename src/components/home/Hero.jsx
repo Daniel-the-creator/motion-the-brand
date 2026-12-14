@@ -5,9 +5,10 @@ import { ArrowUpRight, ChevronDown, Sparkles } from 'lucide-react';
 import { useCatalog } from '../../context/CatalogContext';
 import { LOGO_SRC } from '../../config/images';
 import { SITE } from '../../config/site';
-import { formatPrice } from '../../utils/format';
 import Button from '../ui/Button';
 import SafeImage from '../ui/SafeImage';
+import SaleCountdownBanner from '../ui/SaleCountdown';
+import PriceDisplay from '../ui/PriceDisplay';
 
 const ease = [0.22, 1, 0.36, 1];
 
@@ -111,6 +112,8 @@ export default function Hero() {
             {hero?.subtext}
           </motion.p>
 
+          <SaleCountdownBanner products={products} variant="compact" className="mt-6 max-w-lg" />
+
           <motion.div
             initial={{ opacity: 0, y: 16 }}
             animate={{ opacity: 1, y: 0 }}
@@ -211,7 +214,9 @@ export default function Hero() {
                   >
                     {current.name}
                   </Link>
-                  <p className="mt-0.5 text-sm text-accent">{formatPrice(current.price)}</p>
+                  <p className="mt-0.5 text-sm text-accent">
+                    <PriceDisplay product={current} />
+                  </p>
                 </div>
                 <Link
                   to={`/product/${current.slug}`}

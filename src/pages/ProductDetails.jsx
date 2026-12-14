@@ -6,13 +6,15 @@ import { useCatalog } from '../context/CatalogContext';
 import { useCart } from '../context/CartContext';
 import { useUI } from '../context/UIContext';
 import { SITE } from '../config/site';
-import { formatPrice, getBookingState, resolveColorImage } from '../utils/format';
+import { formatPrice, getBookingState, getEffectiveProductPricing, resolveColorImage } from '../utils/format';
 import { checkoutViaWhatsApp } from '../utils/whatsapp';
 import SafeImage from '../components/ui/SafeImage';
 import Button from '../components/ui/Button';
 import { EmptyState, Spinner } from '../components/ui/States';
 import ProductGrid from '../components/product/ProductGrid';
 import SectionHeading from '../components/ui/SectionHeading';
+import PriceDisplay from '../components/ui/PriceDisplay';
+import { SaleCountdownBox, useLiveNow } from '../components/ui/SaleCountdown';
 
 const ACCORDION_ITEMS = [
   {
@@ -48,6 +50,7 @@ export default function ProductDetails() {
   const [zoomOpen, setZoomOpen] = useState(false);
   const [openAcc, setOpenAcc] = useState('fabric');
   const [addedFlash, setAddedFlash] = useState(false);
+  const nowMs = useLiveNow(Boolean(product?.salePrice || product?.sale_price));
 
   useEffect(() => {
     setActiveImg(0);
@@ -86,6 +89,7 @@ export default function ProductDetails() {
 
   const category = categories.find((c) => c.id === product.categoryId);
   const booking = getBookingState(product);
+  const pricing = getEffectiveProductPricing(product, nowMs);
   const soldOut = product.stock <= 0 || Boolean(booking?.expired);
   const needsSize = product.sizes.length > 0;
   const needsColor = product.colors.length > 0;
@@ -125,7 +129,9 @@ export default function ProductDetails() {
         size,
         color,
         quantity,
-        price: product.price,
+        price: pricing.effectivePrice,
+        livePrice: pricing.effectivePrice,
+        originalPrice: pricing.originalPrice,
         isBooking: Boolean(product.isBooking),
         bookingDeadline: product.bookingDeadline || '',
       },
@@ -220,7 +226,18 @@ export default function ProductDetails() {
             )}
           </div>
           <h1 className="display mt-2 text-4xl md:text-6xl">{product.name}</h1>
-          <p className="mt-4 text-2xl text-accent">{formatPrice(product.price)}</p>
+          <div className="mt-4 flex flex-wrap items-center gap-3 text-2xl">
+            <PriceDisplay product={product} nowMs={nowMs} />
+            {pricing.onSale && (
+              <span className="bg-red-600 px-2.5 py-1 text-[0.62rem] font-bold uppercase tracking-[0.2em] text-white">
+                Save {pricing.discountPercent}%
+              </span>
+            )}
+          </div>
+
+          {pricing.onSale && pricing.saleEndsAt && (
+            <SaleCountdownBox endsAt={pricing.saleEndsAt} label={pricing.saleLabel} className="mt-5" />
+          )}
 
           {booking && (
             <div className="mt-5 border border-emerald-500/40 bg-emerald-500/10 p-4">
@@ -381,7 +398,7 @@ export default function ProductDetails() {
                   : addedFlash
                     ? <><Check className="h-4 w-4" /> Added to Bag</>
                     : booking
-                      ? `Book Your Slot — ${formatPrice(product.price)}`
+                      ? `Book Your Slot — ${formatPrice(pricing.effectivePrice)}`
                       : 'Add to bag'}
             </Button>
             {!soldOut && (

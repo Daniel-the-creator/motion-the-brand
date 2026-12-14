@@ -6,13 +6,14 @@ import { useCart } from '../../context/CartContext';
 import { useCatalog } from '../../context/CatalogContext';
 import { useUI } from '../../context/UIContext';
 import { FREE_SHIPPING_THRESHOLD } from '../../config/shipping';
-import { formatPrice, resolveColorImage } from '../../utils/format';
+import { formatPrice, getEffectiveProductPricing, resolveColorImage } from '../../utils/format';
 import { checkoutViaWhatsApp } from '../../utils/whatsapp';
 import SafeImage from '../ui/SafeImage';
 import Button from '../ui/Button';
+import PriceDisplay from '../ui/PriceDisplay';
 
 export default function CartDrawer() {
-  const { items, isOpen, closeCart, subtotal, totalQuantity, removeItem, updateQuantity, updateVariant, clearCart } = useCart();
+  const { items, isOpen, closeCart, totalQuantity, removeItem, updateQuantity, updateVariant, clearCart } = useCart();
   const { products } = useCatalog();
   const { toast } = useUI();
   const navigate = useNavigate();
@@ -39,13 +40,21 @@ export default function CartDrawer() {
     navigate('/checkout');
   };
 
+  const liveItems = items.map((item) => {
+    const prod = products.find((p) => p.id === item.productId);
+    const pricing = getEffectiveProductPricing(prod || item);
+    return { ...item, livePrice: pricing.effectivePrice, pricingSource: prod || item };
+  });
+
+  const liveSubtotal = liveItems.reduce((s, i) => s + i.livePrice * i.quantity, 0);
+
   const handleWhatsAppCheckout = () => {
     if (!validateSelections()) return;
-    checkoutViaWhatsApp(items);
+    checkoutViaWhatsApp(liveItems);
   };
 
-  const shippingProgress = Math.min(100, Math.round((subtotal / FREE_SHIPPING_THRESHOLD) * 100));
-  const remainingForFreeShipping = Math.max(0, FREE_SHIPPING_THRESHOLD - subtotal);
+  const shippingProgress = Math.min(100, Math.round((liveSubtotal / FREE_SHIPPING_THRESHOLD) * 100));
+  const remainingForFreeShipping = Math.max(0, FREE_SHIPPING_THRESHOLD - liveSubtotal);
 
   return (
     <AnimatePresence>
@@ -116,7 +125,7 @@ export default function CartDrawer() {
               <>
                 <ul className="flex-1 divide-y divide-line overflow-y-auto px-5">
                   <AnimatePresence initial={false}>
-                    {items.map((item) => {
+                    {liveItems.map((item) => {
                       const prod = products.find((p) => p.id === item.productId);
                       const colorIdx = prod?.colors?.findIndex((c) => c.name === item.color) ?? -1;
                       const colorObj = colorIdx >= 0 ? prod.colors[colorIdx] : null;
@@ -139,7 +148,7 @@ export default function CartDrawer() {
                               <Link to={`/product/${item.slug}`} onClick={closeCart} className="text-sm font-medium uppercase leading-tight hover:text-accent">{item.name}</Link>
                               <button type="button" onClick={() => removeItem(item.key)} aria-label={`Remove ${item.name}`} className="-mr-2 -mt-2 flex h-10 w-10 shrink-0 items-center justify-center text-muted hover:text-red-400"><Trash2 className="h-4 w-4" /></button>
                             </div>
-                            <p className="mt-1 text-sm text-accent">{formatPrice(item.price)}</p>
+                            <p className="mt-1 text-sm text-accent"><PriceDisplay product={item.pricingSource} /></p>
 
                             <div className="mt-2 flex flex-wrap gap-2">
                               {item.sizes.length > 0 && (
@@ -162,7 +171,7 @@ export default function CartDrawer() {
                                 <span className="w-8 text-center text-sm" aria-live="polite">{item.quantity}</span>
                                 <button type="button" aria-label="Increase quantity" disabled={item.quantity >= item.maxStock} onClick={() => updateQuantity(item.key, item.quantity + 1)} className="flex h-10 w-10 items-center justify-center hover:bg-card disabled:opacity-30"><Plus className="h-3.5 w-3.5" /></button>
                               </div>
-                              <p className="text-sm font-medium">{formatPrice(item.price * item.quantity)}</p>
+                              <p className="text-sm font-medium">{formatPrice(item.livePrice * item.quantity)}</p>
                             </div>
                           </div>
                         </motion.li>
@@ -174,7 +183,7 @@ export default function CartDrawer() {
                 <div className="space-y-3 border-t border-line bg-ink px-5 py-5">
                   <div className="flex items-baseline justify-between">
                     <span className="eyebrow">Subtotal ({totalQuantity} {totalQuantity === 1 ? 'item' : 'items'})</span>
-                    <span className="display text-2xl">{formatPrice(subtotal)}</span>
+                    <span className="display text-2xl">{formatPrice(liveSubtotal)}</span>
                   </div>
                   <p className="text-xs text-muted">Delivery calculated at checkout. Pay securely via Paystack for instant digital receipt.</p>
                   <Button variant="primary" onClick={handleCheckout} className="w-full">

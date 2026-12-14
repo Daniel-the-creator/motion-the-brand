@@ -1,5 +1,10 @@
 import { corsHeaders, jsonResponse } from '../_shared/cors.ts';
 import { getSupabaseAdmin } from '../_shared/supabaseAdmin.ts';
+import {
+  getWhatsAppConfigSummary,
+  notifyOwnerForPaidOrder,
+  sendAdminWhatsAppMessage,
+} from '../_shared/notifications.ts';
 
 const ALLOWED_ADMIN_EMAILS = new Set([
   'danielilesanmi@gmail.com',
@@ -92,7 +97,10 @@ Deno.serve(async (req) => {
             String(o.payment_reference || '').toLowerCase().includes(search),
           );
 
-      return jsonResponse({ orders: filtered });
+      return jsonResponse({
+        orders: filtered,
+        whatsappAlertStatus: getWhatsAppConfigSummary(),
+      });
     }
 
     if (action === 'update_status') {
@@ -113,6 +121,48 @@ Deno.serve(async (req) => {
         return jsonResponse({ error: error?.message || 'Could not update order.' }, 400);
       }
       return jsonResponse({ order: data });
+    }
+
+    if (action === 'test_whatsapp') {
+      const cfg = getWhatsAppConfigSummary();
+      const testText = [
+        '✅ *MOTION Store — WhatsApp Alerts Connected*',
+        'You will automatically receive full order, customer, and delivery details here whenever a customer completes Paystack checkout.',
+      ].join('\n');
+      const res = await sendAdminWhatsAppMessage(testText);
+      return jsonResponse({
+        ok: res.sent,
+        channel: res.channel,
+        error: res.reason || null,
+        whatsappAlertStatus: cfg,
+      });
+    }
+
+    if (action === 'resend_whatsapp') {
+      const orderId = String(body?.orderId || '').trim();
+      if (!orderId) {
+        return jsonResponse({ error: 'Order ID is required.' }, 400);
+      }
+      const { data: order, error: fetchErr } = await supabase
+        .from('orders')
+        .select('*, order_items(*)')
+        .eq('id', orderId)
+        .single();
+      if (fetchErr || !order) {
+        return jsonResponse({ error: fetchErr?.message || 'Order not found.' }, 404);
+      }
+      const res = await notifyOwnerForPaidOrder(supabase, order, order.order_items || [], { force: true });
+      const { data: updatedOrder } = await supabase
+        .from('orders')
+        .select('*, order_items(*)')
+        .eq('id', orderId)
+        .single();
+      return jsonResponse({
+        ok: res.sent,
+        channel: res.channel,
+        error: res.reason || null,
+        order: updatedOrder || order,
+      });
     }
 
     return jsonResponse({ error: 'Unsupported action.' }, 400);
